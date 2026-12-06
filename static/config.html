@@ -386,6 +386,13 @@
                     <p class="help">Reduced-motion system preferences pause live wallpapers.</p>
                 </div>
                 <div class="check-row">
+                    <input id="wallpaper-use-album-colors" type="checkbox">
+                    <label for="wallpaper-use-album-colors">
+                        Use album artwork colors for live wallpapers
+                        <p>Aurora and floating dots follow the current album. The colors below are used when artwork is unavailable.</p>
+                    </label>
+                </div>
+                <div class="check-row">
                     <input id="wallpaper-use-theme-colors" type="checkbox">
                     <label for="wallpaper-use-theme-colors">
                         Use theme colors for live wallpapers
@@ -460,6 +467,9 @@
             <p class="preview-secondary">Artist and album details</p>
             <span class="preview-accent">AirPlay · ALAC · 44.1 kHz</span>
         </div>
+        <p id="album-color-preview-note" class="help" hidden>
+            Preview shows fallback colors; album colors appear on the dashboard.
+        </p>
         <div class="page-actions">
             <button id="save-settings" class="primary" type="submit"
                     form="settings-form">Save changes</button>
@@ -484,12 +494,14 @@
             backgroundImage: document.getElementById("background-image"),
             backgroundFile: document.getElementById("background-file"),
             wallpaperMotion: document.getElementById("wallpaper-motion"),
+            wallpaperUseAlbumColors: document.getElementById("wallpaper-use-album-colors"),
             wallpaperUseThemeColors: document.getElementById("wallpaper-use-theme-colors"),
             wallpaperPrimaryColor: document.getElementById("wallpaper-primary-color"),
             wallpaperSecondaryColor: document.getElementById("wallpaper-secondary-color"),
             uploadBackground: document.getElementById("upload-background"),
             deleteBackground: document.getElementById("delete-background"),
             preview: document.getElementById("theme-preview"),
+            albumColorPreviewNote: document.getElementById("album-color-preview-note"),
             previewVideo: document.getElementById("preview-video"),
             albumColorText: document.getElementById("album-color-text"),
             showAirplayBadge: document.getElementById("show-airplay-badge"),
@@ -601,6 +613,9 @@
             elements.preview.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
             elements.preview.classList.toggle("live-aurora", elements.backgroundStyle.value === "aurora");
             elements.preview.classList.toggle("live-dots", elements.backgroundStyle.value === "floating_dots");
+            elements.albumColorPreviewNote.hidden =
+                !elements.wallpaperUseAlbumColors.checked
+                || !["aurora", "floating_dots"].includes(elements.backgroundStyle.value);
             const selectedImage = settingsData?.custom_backgrounds.find(
                 image => image.id === elements.backgroundImage.value
             );
@@ -739,6 +754,7 @@
                 show_airplay_badge: elements.showAirplayBadge.checked,
                 disable_animated_artwork: elements.disableAnimatedArtwork.checked,
                 wallpaper_motion: elements.wallpaperMotion.value,
+                wallpaper_use_album_colors: elements.wallpaperUseAlbumColors.checked,
                 wallpaper_use_theme_colors: elements.wallpaperUseThemeColors.checked,
                 wallpaper_primary_color: elements.wallpaperPrimaryColor.value,
                 wallpaper_secondary_color: elements.wallpaperSecondaryColor.value,
@@ -757,6 +773,7 @@
             elements.disableAnimatedArtwork.checked =
                 values.disable_animated_artwork;
             elements.wallpaperMotion.value = values.wallpaper_motion;
+            elements.wallpaperUseAlbumColors.checked = values.wallpaper_use_album_colors;
             elements.wallpaperUseThemeColors.checked = values.wallpaper_use_theme_colors;
             elements.wallpaperPrimaryColor.value = values.wallpaper_primary_color;
             elements.wallpaperSecondaryColor.value = values.wallpaper_secondary_color;
@@ -849,6 +866,7 @@
         });
 
         [
+            elements.wallpaperUseAlbumColors,
             elements.wallpaperUseThemeColors,
             elements.wallpaperPrimaryColor,
             elements.wallpaperSecondaryColor
@@ -876,6 +894,7 @@
                         background_style: elements.backgroundStyle.value,
                         background_image_id: elements.backgroundImage.value,
                         wallpaper_motion: elements.wallpaperMotion.value,
+                        wallpaper_use_album_colors: elements.wallpaperUseAlbumColors.checked,
                         wallpaper_use_theme_colors: elements.wallpaperUseThemeColors.checked,
                         wallpaper_primary_color: elements.wallpaperPrimaryColor.value,
                         wallpaper_secondary_color: elements.wallpaperSecondaryColor.value,

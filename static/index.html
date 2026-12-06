@@ -1081,9 +1081,16 @@
                 ? theme.colors.accent : settings.wallpaper_primary_color;
             const secondary = settings.wallpaper_use_theme_colors
                 ? theme.colors.secondary : settings.wallpaper_secondary_color;
+            const useAlbumColors = settings.wallpaper_use_album_colors && albumPrimaryColor;
             elements.body.style.setProperty("--wallpaper-base", background);
-            elements.body.style.setProperty("--wallpaper-primary-glow", `${primary}88`);
-            elements.body.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
+            elements.body.style.setProperty(
+                "--wallpaper-primary-glow",
+                useAlbumColors ? "var(--artwork-glow-primary)" : `${primary}88`
+            );
+            elements.body.style.setProperty(
+                "--wallpaper-secondary-glow",
+                useAlbumColors ? "var(--artwork-glow-secondary)" : `${secondary}88`
+            );
             const video = elements.wallpaperVideo;
             if (video.getAttribute("src") !== (videoUrl || null)) {
                 video.pause();

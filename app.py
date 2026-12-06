@@ -121,6 +121,7 @@ DEFAULT_SETTINGS = {
     "background_style": "album_glow",
     "background_image_id": "",
     "wallpaper_motion": "always",
+    "wallpaper_use_album_colors": False,
     "wallpaper_use_theme_colors": True,
     "wallpaper_primary_color": "#ffdf79",
     "wallpaper_secondary_color": "#d0d0d8",
@@ -445,6 +446,7 @@ def validate_settings_preferences(
         "background_style",
         "background_image_id",
         "wallpaper_motion",
+        "wallpaper_use_album_colors",
         "wallpaper_use_theme_colors",
         "wallpaper_primary_color",
         "wallpaper_secondary_color",
@@ -457,6 +459,7 @@ def validate_settings_preferences(
         key: DEFAULT_SETTINGS[key]
         for key in (
             "wallpaper_motion",
+            "wallpaper_use_album_colors",
             "wallpaper_use_theme_colors",
             "wallpaper_primary_color",
             "wallpaper_secondary_color",
@@ -513,6 +516,10 @@ def validate_settings_preferences(
     if wallpaper_motion not in ("always", "playing"):
         raise ValueError("Wallpaper motion must be always or playing")
 
+    wallpaper_use_album_colors = payload["wallpaper_use_album_colors"]
+    if not isinstance(wallpaper_use_album_colors, bool):
+        raise ValueError("Wallpaper album colors must be enabled or disabled")
+
     wallpaper_use_theme_colors = payload["wallpaper_use_theme_colors"]
     if not isinstance(wallpaper_use_theme_colors, bool):
         raise ValueError("Wallpaper theme colors must be enabled or disabled")
@@ -549,6 +556,7 @@ def validate_settings_preferences(
         "background_style": background_style,
         "background_image_id": background_image_id,
         "wallpaper_motion": wallpaper_motion,
+        "wallpaper_use_album_colors": wallpaper_use_album_colors,
         "wallpaper_use_theme_colors": wallpaper_use_theme_colors,
         **wallpaper_colors,
         "lyric_delay_seconds": float(lyric_delay_seconds),
@@ -601,6 +609,7 @@ def load_dashboard_settings():
             "background_style",
             "background_image_id",
             "wallpaper_motion",
+            "wallpaper_use_album_colors",
             "wallpaper_use_theme_colors",
             "wallpaper_primary_color",
             "wallpaper_secondary_color",
@@ -2084,6 +2093,8 @@ async def get_dashboard_settings(response: Response):
 @app.put("/api/settings")
 async def update_dashboard_settings(request: Request, response: Response):
     payload = await parse_settings_request(request)
+    if isinstance(payload, dict) and "wallpaper_use_album_colors" not in payload:
+        payload["wallpaper_use_album_colors"] = dashboard_settings["wallpaper_use_album_colors"]
     try:
         preferences = validate_settings_preferences(
             payload,

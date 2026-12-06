@@ -39,6 +39,7 @@ class DashboardSettingsTests(unittest.TestCase):
             "background_style": "album_glow",
             "background_image_id": "",
             "wallpaper_motion": "always",
+            "wallpaper_use_album_colors": False,
             "wallpaper_use_theme_colors": True,
             "wallpaper_primary_color": "#ffdf79",
             "wallpaper_secondary_color": "#d0d0d8",
@@ -72,6 +73,7 @@ class DashboardSettingsTests(unittest.TestCase):
             {**self.preferences, "show_airplay_badge": "false"},
             {**self.preferences, "disable_animated_artwork": "false"},
             {**self.preferences, "wallpaper_motion": "sometimes"},
+            {**self.preferences, "wallpaper_use_album_colors": "yes"},
             {**self.preferences, "wallpaper_use_theme_colors": "yes"},
             {**self.preferences, "wallpaper_primary_color": "red"},
             {**self.preferences, "wallpaper_secondary_color": "#123456;"},
@@ -147,6 +149,7 @@ class DashboardSettingsTests(unittest.TestCase):
         preferences = {
             **self.preferences,
             "background_style": "floating_dots",
+            "wallpaper_use_album_colors": True,
             "wallpaper_use_theme_colors": False,
             "wallpaper_primary_color": "#123abc",
             "wallpaper_secondary_color": "#fedcba",
@@ -303,10 +306,41 @@ class DashboardSettingsTests(unittest.TestCase):
         self.assertTrue(settings["show_airplay_badge"])
         self.assertFalse(settings["disable_animated_artwork"])
         self.assertEqual(settings["wallpaper_motion"], "always")
+        self.assertFalse(settings["wallpaper_use_album_colors"])
         self.assertTrue(settings["wallpaper_use_theme_colors"])
 
 
 class BackgroundUploadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_old_settings_client_preserves_album_color_preference(self):
+        settings = {
+            **app.DEFAULT_SETTINGS,
+            "wallpaper_use_album_colors": True,
+            "custom_themes": [],
+            "custom_backgrounds": [],
+        }
+        preferences = {
+            key: value for key, value in settings.items()
+            if key not in {"wallpaper_use_album_colors", "custom_themes", "custom_backgrounds"}
+        }
+        body = json.dumps(preferences).encode()
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        request = Request({
+            "type": "http",
+            "method": "PUT",
+            "path": "/api/settings",
+            "query_string": b"",
+            "headers": [(b"content-type", b"application/json")],
+        }, receive)
+        with (
+            patch.object(app, "dashboard_settings", settings),
+            patch.object(app, "schedule_animated_artwork_lookup"),
+        ):
+            result = await app.update_dashboard_settings(request, Response())
+        self.assertTrue(result["wallpaper_use_album_colors"])
+
     async def test_video_upload_serving_and_deletion(self):
         body = b"\x00\x00\x00\x18ftypisom"
         with tempfile.TemporaryDirectory() as directory:

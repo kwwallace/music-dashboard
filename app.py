@@ -1,3 +1,4 @@
+
 import os
 import fcntl
 import asyncio
@@ -5,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+import socket
 import time
 import tempfile
 import uuid
@@ -49,6 +51,7 @@ ALBUM_METADATA_LOOKUP_DELAY = 0.8
 MAX_SETTINGS_REQUEST_BYTES = 16 * 1024
 MAX_CUSTOM_THEMES = 20
 MAX_BACKGROUND_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_BACKGROUND_VIDEO_BYTES = 50 * 1024 * 1024
 MAX_BACKGROUND_IMAGE_DIMENSION = 8192
 MAX_BACKGROUND_IMAGE_PIXELS = 16_000_000
 MAX_CUSTOM_BACKGROUNDS = 20
@@ -58,6 +61,8 @@ BACKGROUND_STYLES = {
     "album_glow",
     "blurred_art",
     "custom_image",
+    "aurora",
+    "custom_video",
 }
 
 THEME_COLOR_KEYS = (
@@ -114,6 +119,7 @@ DEFAULT_SETTINGS = {
     "disable_animated_artwork": False,
     "background_style": "album_glow",
     "background_image_id": "",
+    "wallpaper_motion": "always",
     "lyric_delay_seconds": 1.32,
     "lyrics_auto_switch_seconds": 15,
     "custom_themes": [],
@@ -127,10 +133,57 @@ READER = (
 )
 
 FIFO = "/tmp/shairport-sync-metadata"
+RTP_TIMESTAMP_MODULUS = 1 << 32
+RTP_CLOCK_RATE = 44_100
+FRAME_HEARTBEAT_TIMEOUT = 3.0
+SHAIRPORT_CONFIG_PATH = Path("/etc/shairport-sync.conf")
+
+
+def default_shairport_name(hostname=None):
+    hostname = hostname or socket.gethostname()
+    return hostname[:1].upper() + hostname[1:]
+
+
+def parse_shairport_name(config_text, hostname=None):
+    hostname = hostname or socket.gethostname()
+    default_name = default_shairport_name(hostname)
+    general_match = re.search(
+        r"(?ms)^\s*general\s*=\s*\{(.*?)^\s*\};",
+        config_text,
+    )
+    if general_match is None:
+        return default_name
+
+    name_match = re.search(
+        r'(?m)^\s*name\s*=\s*"([^"]*)"\s*;',
+        general_match.group(1),
+    )
+    if name_match is None or not name_match.group(1).strip():
+        return default_name
+
+    return (
+        name_match.group(1)
+        .strip()
+        .replace("%h", hostname)
+        .replace("%H", default_name)
+    )
+
+
+def get_shairport_name():
+    try:
+        config_text = SHAIRPORT_CONFIG_PATH.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return default_shairport_name()
+    except OSError as error:
+        print(f"Could not read Shairport configuration: {error}")
+        return default_shairport_name()
+
+    return parse_shairport_name(config_text)
 
 
 # Playback state
 state = {
+    "receiver_name": get_shairport_name(),
     "title": "",
     "artist": "",
     "album": "",
@@ -149,6 +202,10 @@ state = {
 
 playback_rate = 0.0
 last_position_update = time.monotonic()
+last_rtp_start = None
+last_rtp_timestamp = None
+last_frame_heartbeat_at = None
+last_rtp_elapsed = None
 reader_process = None
 animated_track_key = None
 active_animated_artwork_file = None
@@ -283,8 +340,8 @@ def validate_custom_background(background):
         raise ValueError("Background image name must contain 1 to 80 characters")
 
     extension = background["extension"]
-    if not isinstance(extension, str) or extension not in {"jpg", "png"}:
-        raise ValueError("Background image type must be JPEG or PNG")
+    if not isinstance(extension, str) or extension not in {"jpg", "png", "mp4", "webm"}:
+        raise ValueError("Background type must be JPEG, PNG, MP4, or WebM")
 
     return {
         "id": background_id,
@@ -361,6 +418,16 @@ def inspect_background_image(data):
     raise ValueError("Choose a PNG or JPEG background image")
 
 
+def inspect_background_media(data):
+    if len(data) >= 12 and data[4:8] == b"ftyp":
+        return "mp4", "video/mp4"
+    if data.startswith(b"\x1a\x45\xdf\xa3") and b"webm" in data[:4096].lower():
+        return "webm", "video/webm"
+    if len(data) > MAX_BACKGROUND_IMAGE_BYTES:
+        raise ValueError("Background images must be at most 8 MB")
+    return inspect_background_image(data)
+
+
 def validate_settings_preferences(
     payload,
     custom_themes,
@@ -373,10 +440,14 @@ def validate_settings_preferences(
         "disable_animated_artwork",
         "background_style",
         "background_image_id",
+        "wallpaper_motion",
         "lyric_delay_seconds",
         "lyrics_auto_switch_seconds",
     }
-    if not isinstance(payload, dict) or set(payload) != expected_keys:
+    if not isinstance(payload, dict):
+        raise ValueError("Settings contain unexpected or missing fields")
+    payload = {"wallpaper_motion": "always", **payload}
+    if set(payload) != expected_keys:
         raise ValueError("Settings contain unexpected or missing fields")
 
     theme_id = payload["theme_id"]
@@ -403,9 +474,8 @@ def validate_settings_preferences(
         raise ValueError("Selected background style is not supported")
 
     background_image_id = payload["background_image_id"]
-    background_ids = {
-        background["id"] for background in custom_backgrounds
-    }
+    backgrounds_by_id = {background["id"]: background for background in custom_backgrounds}
+    background_ids = set(backgrounds_by_id)
     if (
         not isinstance(background_image_id, str)
         or (
@@ -413,11 +483,20 @@ def validate_settings_preferences(
             and background_image_id not in background_ids
         )
         or (
-            background_style == "custom_image"
+            background_style in {"custom_image", "custom_video"}
             and background_image_id not in background_ids
         )
     ):
         raise ValueError("Selected custom background does not exist")
+
+    if background_style in {"custom_image", "custom_video"}:
+        is_video = backgrounds_by_id[background_image_id]["extension"] in {"mp4", "webm"}
+        if is_video != (background_style == "custom_video"):
+            raise ValueError("Selected background does not match the background style")
+
+    wallpaper_motion = payload["wallpaper_motion"]
+    if wallpaper_motion not in ("always", "playing"):
+        raise ValueError("Wallpaper motion must be always or playing")
 
     lyric_delay_seconds = payload["lyric_delay_seconds"]
     if (
@@ -444,6 +523,7 @@ def validate_settings_preferences(
         "disable_animated_artwork": disable_animated_artwork,
         "background_style": background_style,
         "background_image_id": background_image_id,
+        "wallpaper_motion": wallpaper_motion,
         "lyric_delay_seconds": float(lyric_delay_seconds),
         "lyrics_auto_switch_seconds": float(lyrics_auto_switch_seconds),
     }
@@ -493,6 +573,7 @@ def load_dashboard_settings():
             "disable_animated_artwork",
             "background_style",
             "background_image_id",
+            "wallpaper_motion",
             "lyric_delay_seconds",
             "lyrics_auto_switch_seconds",
         )
@@ -1501,6 +1582,79 @@ def update_position(elapsed=None, rate=None):
     last_position_update = now
 
 
+def reset_rtp_progress():
+    global last_rtp_start
+    global last_rtp_timestamp
+    global last_frame_heartbeat_at
+    global last_rtp_elapsed
+
+    last_rtp_start = None
+    last_rtp_timestamp = None
+    last_frame_heartbeat_at = None
+    last_rtp_elapsed = None
+
+
+def mark_playing():
+    global last_frame_heartbeat_at
+
+    update_position(rate=1.0)
+    if last_frame_heartbeat_at is not None:
+        last_frame_heartbeat_at = last_position_update
+
+
+def check_stale_playback_progress(now=None):
+    if playback_rate <= 0 or last_frame_heartbeat_at is None:
+        return False
+
+    if now is None:
+        now = time.monotonic()
+
+    if now - last_frame_heartbeat_at < FRAME_HEARTBEAT_TIMEOUT:
+        return False
+
+    update_position(
+        elapsed=last_rtp_elapsed,
+        rate=0.0,
+    )
+    return True
+
+
+def parse_frame_heartbeat(line):
+    global last_rtp_timestamp
+    global last_frame_heartbeat_at
+    global last_rtp_elapsed
+
+    match = re.fullmatch(
+        r'(?:First frame/time|Playing frame/time): "(\d+)/\d+"\.',
+        line,
+    )
+    if match is None:
+        return False
+
+    timestamp = int(match.group(1))
+    if timestamp >= RTP_TIMESTAMP_MODULUS:
+        return False
+
+    now = time.monotonic()
+    elapsed = None
+    if last_rtp_start is not None:
+        elapsed = (
+            (timestamp - last_rtp_start) % RTP_TIMESTAMP_MODULUS
+        ) / RTP_CLOCK_RATE
+        last_rtp_timestamp = timestamp
+        last_rtp_elapsed = elapsed
+
+    last_frame_heartbeat_at = now
+    update_position(elapsed=elapsed, rate=1.0)
+    return True
+
+
+async def monitor_playback_progress():
+    while True:
+        await asyncio.sleep(0.5)
+        check_stale_playback_progress()
+
+
 # Metadata parsing
 def parse_reader_line(line):
     line = line.strip()
@@ -1540,6 +1694,7 @@ def parse_reader_line(line):
                 and value != state["title"]
             ):
                 state["position"] = 0.0
+                reset_rtp_progress()
 
             if (
                 destination in ("title", "artist", "album")
@@ -1565,6 +1720,9 @@ def parse_reader_line(line):
 
     if match:
         state["duration"] = int(match.group(1)) / 1000
+
+    parse_frame_heartbeat(line)
+    parse_shairport_progress(line)
 
     # Elapsed playback time (seconds)
     match = re.match(
@@ -1593,13 +1751,60 @@ def parse_reader_line(line):
         line.startswith("Resume.")
         or line.startswith("Play --")
     ):
-        update_position(rate=1.0)
+        mark_playing()
+
+    elif line.startswith("Play Session End."):
+        update_position(rate=0.0)
+        reset_rtp_progress()
 
     # Artwork
     if line.startswith("Artwork saved to"):
         if ARTWORK_FILE.exists():
             state["artwork"] = True
             state["artwork_version"] += 1
+
+
+def parse_shairport_progress(line):
+    global last_rtp_start
+    global last_rtp_timestamp
+    global last_rtp_progress_at
+    global last_rtp_elapsed
+
+    match = re.fullmatch(
+        r'Progress String "(\d+)/(\d+)/(\d+)"\.',
+        line,
+    )
+    if match is None:
+        return False
+
+    start, current, end = map(int, match.groups())
+    if any(
+        timestamp >= RTP_TIMESTAMP_MODULUS
+        for timestamp in (start, current, end)
+    ):
+        return False
+
+    duration_frames = (end - start) % RTP_TIMESTAMP_MODULUS
+    if duration_frames == 0:
+        return False
+
+    elapsed_frames = (current - start) % RTP_TIMESTAMP_MODULUS
+    elapsed = elapsed_frames / RTP_CLOCK_RATE
+    now = time.monotonic()
+    progress_advanced = (
+        start != last_rtp_start
+        or current != last_rtp_timestamp
+    )
+
+    state["duration"] = duration_frames / RTP_CLOCK_RATE
+    if progress_advanced:
+        last_rtp_start = start
+        last_rtp_timestamp = current
+        last_rtp_elapsed = elapsed
+        update_position(elapsed=elapsed, rate=1.0)
+    else:
+        update_position(elapsed=elapsed)
+    return True
 
 
 def parse_shairport_playback(log_lines):
@@ -1780,6 +1985,7 @@ async def lifespan(app: FastAPI):
 
     tasks = [
         asyncio.create_task(read_metadata()),
+        asyncio.create_task(monitor_playback_progress()),
         asyncio.create_task(recover_source_format()),
     ]
 
@@ -1826,6 +2032,7 @@ app.mount(
 # API: Playback state
 @app.get("/api/state")
 async def get_state():
+    state["receiver_name"] = get_shairport_name()
     update_position()
     return dict(state)
 
@@ -1925,10 +2132,10 @@ async def create_custom_background(request: Request, response: Response):
 
     image_data = await read_limited_request_body(
         request,
-        MAX_BACKGROUND_IMAGE_BYTES,
+        MAX_BACKGROUND_VIDEO_BYTES,
     )
     try:
-        extension, media_type = inspect_background_image(image_data)
+        extension, media_type = inspect_background_media(image_data)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -1939,7 +2146,7 @@ async def create_custom_background(request: Request, response: Response):
     }:
         raise HTTPException(
             status_code=415,
-            detail="Uploaded image type does not match its contents",
+            detail="Uploaded background type does not match its contents",
         )
 
     name = request.query_params.get("filename", "")
@@ -1957,7 +2164,7 @@ async def create_custom_background(request: Request, response: Response):
     )
     new_settings = {
         **dashboard_settings,
-        "background_style": "custom_image",
+        "background_style": "custom_video" if extension in {"mp4", "webm"} else "custom_image",
         "background_image_id": background["id"],
         "custom_backgrounds": [
             *dashboard_settings["custom_backgrounds"],
@@ -1992,7 +2199,7 @@ async def delete_custom_background(background_id: str, response: Response):
         **dashboard_settings,
         "background_style": (
             "album_glow"
-            if selected
+            if selected and dashboard_settings["background_style"] in {"custom_image", "custom_video"}
             else dashboard_settings["background_style"]
         ),
         "background_image_id": (
@@ -2013,7 +2220,7 @@ async def delete_custom_background(background_id: str, response: Response):
     except OSError as error:
         raise HTTPException(
             status_code=500,
-            detail="Background settings were removed, but the image file could not be deleted",
+            detail="Background settings were removed, but the file could not be deleted",
         ) from error
 
     response.headers["Cache-Control"] = "no-store"
@@ -2037,11 +2244,12 @@ async def get_custom_background(background_id: str):
     if not image_path.is_file():
         raise HTTPException(status_code=404, detail="Custom background file not found")
 
-    media_type = (
-        "image/png"
-        if background["extension"] == "png"
-        else "image/jpeg"
-    )
+    media_type = {
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "mp4": "video/mp4",
+        "webm": "video/webm",
+    }[background["extension"]]
     return FileResponse(
         image_path,
         media_type=media_type,
@@ -2090,6 +2298,9 @@ async def root():
     return FileResponse(
         STATIC_DIR / "index.html",
         media_type="text/html",
+        headers={
+            "Cache-Control": "no-cache",
+        },
     )
 
 
@@ -2102,3 +2313,4 @@ async def config_page():
             "Cache-Control": "no-cache",
         },
     )
+    

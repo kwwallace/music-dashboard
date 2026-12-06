@@ -71,6 +71,33 @@ class AlbumMetadataTests(unittest.TestCase):
 
 
 class MetadataParsingTests(unittest.TestCase):
+    def test_reads_active_shairport_name_and_expands_hostname_tokens(self):
+        config = """
+general =
+{
+    // name = "Ignored Comment";
+    name = "%H Speakers";
+};
+"""
+
+        self.assertEqual(
+            app.parse_shairport_name(config, hostname="kyleServer"),
+            "KyleServer Speakers",
+        )
+
+    def test_uses_hostname_when_shairport_name_is_not_configured(self):
+        config = """
+general =
+{
+    // name = "Commented Out";
+};
+"""
+
+        self.assertEqual(
+            app.parse_shairport_name(config, hostname="kyleServer"),
+            "KyleServer",
+        )
+
     def test_recovers_the_format_and_play_state_from_shairport_events(self):
         logs = [
             "Connection 1: player_play.",
@@ -124,6 +151,114 @@ class MetadataParsingTests(unittest.TestCase):
             self.assertEqual(app.state["source_format"], "")
         finally:
             app.state["source_format"] = previous_format
+
+    def test_progress_string_sets_elapsed_time_and_duration_across_wraparound(self):
+        previous = {
+            "position": app.state["position"],
+            "duration": app.state["duration"],
+            "playing": app.state["playing"],
+            "playback_rate": app.playback_rate,
+            "last_position_update": app.last_position_update,
+            "rtp_start": app.last_rtp_start,
+            "rtp_timestamp": app.last_rtp_timestamp,
+            "heartbeat_at": app.last_frame_heartbeat_at,
+            "rtp_elapsed": app.last_rtp_elapsed,
+        }
+        try:
+            app.state["position"] = 0.0
+            app.state["duration"] = 0.0
+            app.playback_rate = 0.0
+            app.reset_rtp_progress()
+            with patch.object(app.time, "monotonic", return_value=100.0):
+                app.parse_reader_line(
+                    'Progress String "4294967200/44004/88104".'
+                )
+
+            self.assertAlmostEqual(app.state["position"], 1.0)
+            self.assertAlmostEqual(app.state["duration"], 2.0)
+        finally:
+            app.state["position"] = previous["position"]
+            app.state["duration"] = previous["duration"]
+            app.state["playing"] = previous["playing"]
+            app.playback_rate = previous["playback_rate"]
+            app.last_position_update = previous["last_position_update"]
+            app.last_rtp_start = previous["rtp_start"]
+            app.last_rtp_timestamp = previous["rtp_timestamp"]
+            app.last_frame_heartbeat_at = previous["heartbeat_at"]
+            app.last_rtp_elapsed = previous["rtp_elapsed"]
+
+    def test_stale_progress_marks_paused_until_rtp_time_advances(self):
+        previous = {
+            "position": app.state["position"],
+            "duration": app.state["duration"],
+            "playing": app.state["playing"],
+            "playback_rate": app.playback_rate,
+            "last_position_update": app.last_position_update,
+            "rtp_start": app.last_rtp_start,
+            "rtp_timestamp": app.last_rtp_timestamp,
+            "heartbeat_at": app.last_frame_heartbeat_at,
+            "rtp_elapsed": app.last_rtp_elapsed,
+        }
+        try:
+            app.state["position"] = 0.0
+            app.state["duration"] = 0.0
+            app.playback_rate = 0.0
+            app.reset_rtp_progress()
+
+            with patch.object(app.time, "monotonic", return_value=100.0):
+                app.parse_reader_line(
+                    'Progress String "1000/45100/442000".'
+                )
+
+            self.assertTrue(app.state["playing"])
+            self.assertAlmostEqual(app.state["position"], 1.0)
+
+            with patch.object(app.time, "monotonic", return_value=200.0):
+                self.assertFalse(
+                    app.check_stale_playback_progress(now=200.0)
+                )
+            self.assertTrue(app.state["playing"])
+
+            with patch.object(app.time, "monotonic", return_value=101.0):
+                app.parse_reader_line(
+                    'Playing frame/time: "89200/1000000000".'
+                )
+
+            self.assertAlmostEqual(app.state["position"], 2.0)
+
+            with patch.object(app.time, "monotonic", return_value=103.9):
+                self.assertFalse(
+                    app.check_stale_playback_progress(now=103.9)
+                )
+
+            with patch.object(app.time, "monotonic", return_value=104.1):
+                self.assertTrue(
+                    app.check_stale_playback_progress(now=104.1)
+                )
+            self.assertFalse(app.state["playing"])
+            self.assertAlmostEqual(app.state["position"], 2.0)
+
+            with patch.object(app.time, "monotonic", return_value=105.0):
+                app.parse_reader_line("Resume.")
+            self.assertTrue(app.state["playing"])
+
+            with patch.object(app.time, "monotonic", return_value=108.0):
+                app.parse_reader_line(
+                    'Playing frame/time: "133300/1007000000".'
+                )
+            self.assertTrue(app.state["playing"])
+            self.assertAlmostEqual(app.state["position"], 3.0)
+
+        finally:
+            app.state["position"] = previous["position"]
+            app.state["duration"] = previous["duration"]
+            app.state["playing"] = previous["playing"]
+            app.playback_rate = previous["playback_rate"]
+            app.last_position_update = previous["last_position_update"]
+            app.last_rtp_start = previous["rtp_start"]
+            app.last_rtp_timestamp = previous["rtp_timestamp"]
+            app.last_frame_heartbeat_at = previous["heartbeat_at"]
+            app.last_rtp_elapsed = previous["rtp_elapsed"]
 
 
 class LyricsParsingTests(unittest.TestCase):

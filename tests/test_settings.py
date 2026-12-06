@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app
+from fastapi import HTTPException, Request, Response
 
 
 def make_png(width=1, height=1):
@@ -37,6 +38,7 @@ class DashboardSettingsTests(unittest.TestCase):
             "disable_animated_artwork": False,
             "background_style": "album_glow",
             "background_image_id": "",
+            "wallpaper_motion": "always",
             "lyric_delay_seconds": 1.32,
             "lyrics_auto_switch_seconds": 15,
         }
@@ -66,6 +68,7 @@ class DashboardSettingsTests(unittest.TestCase):
             {**self.preferences, "album_color_text": "true"},
             {**self.preferences, "show_airplay_badge": "false"},
             {**self.preferences, "disable_animated_artwork": "false"},
+            {**self.preferences, "wallpaper_motion": "sometimes"},
             {**self.preferences, "lyric_delay_seconds": 5.01},
             {**self.preferences, "lyrics_auto_switch_seconds": float("nan")},
         ]
@@ -82,9 +85,7 @@ class DashboardSettingsTests(unittest.TestCase):
         }
 
         self.assertFalse(
-            app.validate_settings_preferences(preferences, [])[
-                "show_airplay_badge"
-            ]
+            app.validate_settings_preferences(preferences, [])["show_airplay_badge"]
         )
 
     def test_custom_image_background_requires_a_saved_image(self):
@@ -114,6 +115,41 @@ class DashboardSettingsTests(unittest.TestCase):
                 [],
                 [],
             )
+
+    def test_video_background_requires_matching_saved_media(self):
+        video = {
+            "id": "bg-0123456789abcdef0123456789abcdef",
+            "name": "Motion",
+            "extension": "mp4",
+        }
+        preferences = {
+            **self.preferences,
+            "background_style": "custom_video",
+            "background_image_id": video["id"],
+            "wallpaper_motion": "playing",
+        }
+        self.assertEqual(
+            app.validate_settings_preferences(preferences, [], [video]),
+            preferences,
+        )
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            app.validate_settings_preferences(
+                {**preferences, "background_style": "custom_image"}, [], [video]
+            )
+
+    def test_video_formats_and_image_size_limit(self):
+        self.assertEqual(
+            app.inspect_background_media(b"\x00\x00\x00\x18ftypisom"),
+            ("mp4", "video/mp4"),
+        )
+        self.assertEqual(
+            app.inspect_background_media(b"\x1a\x45\xdf\xa3" + b"webm"),
+            ("webm", "video/webm"),
+        )
+        with self.assertRaisesRegex(ValueError, "8 MB"):
+            app.inspect_background_media(b"x" * (app.MAX_BACKGROUND_IMAGE_BYTES + 1))
+        with self.assertRaises(ValueError):
+            app.inspect_background_media(b"not a video")
 
     def test_disabling_animated_artwork_clears_the_active_video(self):
         original_settings = app.dashboard_settings
@@ -242,6 +278,43 @@ class DashboardSettingsTests(unittest.TestCase):
 
         self.assertTrue(settings["show_airplay_badge"])
         self.assertFalse(settings["disable_animated_artwork"])
+        self.assertEqual(settings["wallpaper_motion"], "always")
+
+
+class BackgroundUploadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_video_upload_serving_and_deletion(self):
+        body = b"\x00\x00\x00\x18ftypisom"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = {**app.DEFAULT_SETTINGS, "custom_themes": [], "custom_backgrounds": []}
+            with (
+                patch.object(app, "BACKGROUND_DIR", root / "backgrounds"),
+                patch.object(app, "SETTINGS_FILE", root / "settings.json"),
+                patch.object(app, "dashboard_settings", settings),
+            ):
+                async def receive():
+                    return {"type": "http.request", "body": body, "more_body": False}
+
+                request = Request({
+                    "type": "http",
+                    "method": "POST",
+                    "path": "/api/settings/backgrounds",
+                    "query_string": b"filename=motion.mp4",
+                    "headers": [(b"content-type", b"video/mp4")],
+                }, receive)
+                result = await app.create_custom_background(request, Response())
+                background = result["custom_backgrounds"][0]
+                self.assertEqual(result["background_style"], "custom_video")
+                self.assertEqual(app.load_dashboard_settings()["background_image_id"], background["id"])
+                response = await app.get_custom_background(background["id"])
+                self.assertEqual(response.media_type, "video/mp4")
+                self.assertEqual(Path(response.path).read_bytes(), body)
+
+                await app.delete_custom_background(background["id"], Response())
+                self.assertEqual(app.dashboard_settings["background_style"], "album_glow")
+                self.assertFalse(Path(response.path).exists())
+                with self.assertRaises(HTTPException):
+                    await app.get_custom_background(background["id"])
 
 
 if __name__ == "__main__":

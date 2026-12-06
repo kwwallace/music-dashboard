@@ -42,6 +42,8 @@ The files in `deploy/systemd/` provide the optional port-80 socket proxy. Review
 
 User settings and uploaded backgrounds are stored outside the repository in `~/music-dashboard/settings.json` and `~/music-dashboard/backgrounds/`. Artwork and animated-artwork caches are stored in `~/music-dashboard/artwork/`. These machine-specific and generated files are intentionally excluded from Git. Configure the new computer through `/config` after installation; copy `settings.json` separately only if you want to migrate preferences and themes.
 
+In `/config`, choose **Live aurora** or upload an MP4 or WebM video to use as a looping, muted wallpaper (up to 50 MB). Playback depends on the browser's supported video codecs. Live wallpapers can animate continuously or only while music is playing; the browser's reduced-motion preference pauses them. Image uploads remain limited to 8 MB and 16 megapixels, and the combined limit is 20 backgrounds. Copy the `backgrounds/` directory as well as `settings.json` when migrating uploaded wallpapers.
+
 ## Network access
 
 The configuration page has no PIN or authentication. Only run this dashboard on a trusted local network; do not expose it directly to the internet.

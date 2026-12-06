@@ -148,6 +148,9 @@
         }
 
         .preview {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
             margin: 22px 0;
             padding: 22px;
             border: 1px solid var(--border);
@@ -156,6 +159,16 @@
             background-position: center;
             background-size: cover;
             color: var(--preview-foreground, #f5f5f7);
+        }
+
+        .preview-video {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.22;
+            z-index: -1;
         }
 
         .preview-title {
@@ -264,37 +277,48 @@
                         <option value="album_glow">Album-art glow</option>
                         <option value="blurred_art">Blurred album artwork</option>
                         <option value="custom_image">Custom image</option>
+                        <option value="aurora">Live aurora</option>
+                        <option value="custom_video">Live video</option>
                     </select>
                 </div>
                 <div class="field">
-                    <label for="background-image">Uploaded background image</label>
+                    <label for="background-image">Uploaded background</label>
                     <select id="background-image" name="background_image_id">
-                        <option value="">Choose an uploaded image</option>
+                        <option value="">Choose an uploaded background</option>
                     </select>
                     <p class="help">
-                        Selecting an image switches the background style to
-                        Custom image.
+                        Selecting a background switches to its corresponding style.
                     </p>
                 </div>
                 <div class="field">
                     <label for="background-file">Upload a custom background</label>
                     <input id="background-file" type="file"
-                           accept="image/jpeg,image/png,.jpg,.jpeg,.png">
+                           accept="image/jpeg,image/png,video/mp4,video/webm,.jpg,.jpeg,.png,.mp4,.webm">
                     <p class="help">
-                        PNG or JPEG, up to 8 MB and 16 megapixels. Up to 20
-                        custom backgrounds.
+                        PNG or JPEG: up to 8 MB and 16 megapixels. MP4 or WebM:
+                        up to 50 MB. Up to 20 custom backgrounds total.
                     </p>
                     <div class="actions">
                         <button id="upload-background" type="button">
-                            Upload image
+                            Upload background
                         </button>
                         <button id="delete-background" type="button" disabled>
-                            Delete selected image
+                            Delete selected background
                         </button>
                     </div>
                 </div>
+                <div class="field">
+                    <label for="wallpaper-motion">Live wallpaper motion</label>
+                    <select id="wallpaper-motion" name="wallpaper_motion">
+                        <option value="always">Always animate</option>
+                        <option value="playing">Only while music is playing</option>
+                    </select>
+                    <p class="help">Reduced-motion system preferences pause live wallpapers.</p>
+                </div>
 
                 <div id="theme-preview" class="preview" aria-label="Theme preview">
+                    <video id="preview-video" class="preview-video" muted loop playsinline
+                           aria-hidden="true" hidden></video>
                     <h3 class="preview-title">Now Playing</h3>
                     <p class="preview-secondary">Artist and album details</p>
                     <span class="preview-accent">AirPlay · ALAC · 44.1 kHz</span>
@@ -394,9 +418,11 @@
             backgroundStyle: document.getElementById("background-style"),
             backgroundImage: document.getElementById("background-image"),
             backgroundFile: document.getElementById("background-file"),
+            wallpaperMotion: document.getElementById("wallpaper-motion"),
             uploadBackground: document.getElementById("upload-background"),
             deleteBackground: document.getElementById("delete-background"),
             preview: document.getElementById("theme-preview"),
+            previewVideo: document.getElementById("preview-video"),
             albumColorText: document.getElementById("album-color-text"),
             showAirplayBadge: document.getElementById("show-airplay-badge"),
             disableAnimatedArtwork: document.getElementById("disable-animated-artwork"),
@@ -411,6 +437,7 @@
         };
         let settingsData = null;
         let builtInThemes = {};
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
         function setStatus(message, state = "") {
             elements.status.textContent = message;
@@ -464,20 +491,55 @@
                 gradient: `linear-gradient(135deg, ${colors.background}, ${colors.surface})`,
                 album_glow: `radial-gradient(circle at 20% 30%, ${colors.accent}, transparent 65%), ${colors.background}`,
                 blurred_art: `linear-gradient(${overlay}, ${overlay}), url("/artwork")`,
+                aurora: `radial-gradient(ellipse at 25% 35%, ${colors.accent}88, transparent 55%), radial-gradient(ellipse at 75% 65%, ${colors.secondary}66, transparent 55%), linear-gradient(135deg, ${colors.background}, ${colors.surface})`,
                 custom_image: selectedImage
                     ? `linear-gradient(${overlay}, ${overlay}), url("/backgrounds/${encodeURIComponent(selectedImage.id)}")`
                     : "none"
             };
             elements.preview.style.backgroundImage =
                 backgroundImages[elements.backgroundStyle.value] || "none";
+            const videoUrl = elements.backgroundStyle.value === "custom_video" && selectedImage
+                ? `/backgrounds/${encodeURIComponent(selectedImage.id)}`
+                : "";
+            const video = elements.previewVideo;
+            if (video.getAttribute("src") !== (videoUrl || null)) {
+                video.pause();
+                if (videoUrl) {
+                    video.src = videoUrl;
+                } else {
+                    video.removeAttribute("src");
+                    video.load();
+                }
+            }
+            video.hidden = !videoUrl;
+            if (videoUrl && !reducedMotion.matches) {
+                video.play().catch(error => {
+                    if (error.name !== "AbortError") {
+                        setStatus("The background video could not be played in this browser.", "error");
+                        console.error("Background preview playback failed:", error);
+                    }
+                });
+            } else {
+                video.pause();
+            }
         }
+
+        reducedMotion.addEventListener("change", () => {
+            if (!settingsData) {
+                return;
+            }
+            const theme = getTheme(elements.themeSelect.value);
+            if (theme) {
+                updatePreview(theme.colors);
+            }
+        });
 
         function renderBackgroundImages() {
             const placeholder = document.createElement("option");
             placeholder.value = "";
             placeholder.textContent = settingsData.custom_backgrounds.length
-                ? "Choose an uploaded image"
-                : "No custom images uploaded";
+                ? "Choose an uploaded background"
+                : "No custom backgrounds uploaded";
             const options = settingsData.custom_backgrounds.map(image => {
                 const option = document.createElement("option");
                 option.value = image.id;
@@ -488,7 +550,10 @@
             elements.backgroundImage.value = settingsData.background_image_id;
             elements.backgroundStyle.querySelector(
                 'option[value="custom_image"]'
-            ).disabled = settingsData.custom_backgrounds.length === 0;
+            ).disabled = !settingsData.custom_backgrounds.some(item => ["jpg", "png"].includes(item.extension));
+            elements.backgroundStyle.querySelector(
+                'option[value="custom_video"]'
+            ).disabled = !settingsData.custom_backgrounds.some(item => ["mp4", "webm"].includes(item.extension));
             elements.deleteBackground.disabled = !elements.backgroundImage.value;
         }
 
@@ -548,6 +613,7 @@
             elements.showAirplayBadge.checked = settingsData.show_airplay_badge;
             elements.disableAnimatedArtwork.checked =
                 settingsData.disable_animated_artwork;
+            elements.wallpaperMotion.value = settingsData.wallpaper_motion;
             elements.lyricDelay.value = settingsData.lyric_delay_seconds;
             elements.lyricsSwitchDelay.value =
                 settingsData.lyrics_auto_switch_seconds;
@@ -596,6 +662,19 @@
         });
 
         elements.backgroundStyle.addEventListener("change", () => {
+            const style = elements.backgroundStyle.value;
+            if (["custom_image", "custom_video"].includes(style)) {
+                const isVideo = item => ["mp4", "webm"].includes(item.extension);
+                const selected = settingsData.custom_backgrounds.find(
+                    item => item.id === elements.backgroundImage.value
+                );
+                if (!selected || isVideo(selected) !== (style === "custom_video")) {
+                    elements.backgroundImage.value = settingsData.custom_backgrounds.find(
+                        item => isVideo(item) === (style === "custom_video")
+                    )?.id || "";
+                }
+                elements.deleteBackground.disabled = !elements.backgroundImage.value;
+            }
             const selectedTheme = getTheme(elements.themeSelect.value);
             if (selectedTheme) {
                 updatePreview(selectedTheme.colors);
@@ -604,8 +683,12 @@
 
         elements.backgroundImage.addEventListener("change", () => {
             if (elements.backgroundImage.value) {
-                elements.backgroundStyle.value = "custom_image";
-            } else if (elements.backgroundStyle.value === "custom_image") {
+                const background = settingsData.custom_backgrounds.find(
+                    item => item.id === elements.backgroundImage.value
+                );
+                elements.backgroundStyle.value = ["mp4", "webm"].includes(background.extension)
+                    ? "custom_video" : "custom_image";
+            } else if (["custom_image", "custom_video"].includes(elements.backgroundStyle.value)) {
                 elements.backgroundStyle.value = "album_glow";
             }
             elements.deleteBackground.disabled = !elements.backgroundImage.value;
@@ -635,6 +718,7 @@
                             elements.disableAnimatedArtwork.checked,
                         background_style: elements.backgroundStyle.value,
                         background_image_id: elements.backgroundImage.value,
+                        wallpaper_motion: elements.wallpaperMotion.value,
                         lyric_delay_seconds: Number(elements.lyricDelay.value),
                         lyrics_auto_switch_seconds:
                             Number(elements.lyricsSwitchDelay.value)
@@ -655,12 +739,12 @@
             const file = elements.backgroundFile.files[0];
             if (!file) {
                 elements.backgroundFile.focus();
-                setStatus("Choose a PNG or JPEG image to upload.", "error");
+                setStatus("Choose a PNG, JPEG, MP4, or WebM background to upload.", "error");
                 return;
             }
 
             elements.uploadBackground.disabled = true;
-            setStatus("Uploading background image…");
+            setStatus("Uploading background…");
             try {
                 settingsData = await requestJson(
                     `/api/settings/backgrounds?filename=${encodeURIComponent(file.name)}`,
@@ -675,7 +759,7 @@
                 builtInThemes = settingsData.built_in_themes;
                 elements.backgroundFile.value = "";
                 renderSettings();
-                setStatus("Background image uploaded and selected.", "success");
+                setStatus("Background uploaded and selected.", "success");
             } catch (error) {
                 setStatus(`Could not upload background: ${error.message}`, "error");
                 console.error("Background upload failed:", error);
@@ -691,7 +775,7 @@
             }
 
             elements.deleteBackground.disabled = true;
-            setStatus("Deleting background image…");
+            setStatus("Deleting background…");
             try {
                 settingsData = await requestJson(
                     `/api/settings/backgrounds/${encodeURIComponent(backgroundId)}`,
@@ -699,7 +783,7 @@
                 );
                 builtInThemes = settingsData.built_in_themes;
                 renderSettings();
-                setStatus("Background image deleted.", "success");
+                setStatus("Background deleted.", "success");
             } catch (error) {
                 setStatus(`Could not delete background: ${error.message}`, "error");
                 console.error("Background deletion failed:", error);

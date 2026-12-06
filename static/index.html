@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -75,6 +76,41 @@
             background-size: cover;
             background-position: center;
             filter: var(--dashboard-background-filter, none);
+        }
+
+        body.live-aurora::before {
+            animation: aurora-drift 24s ease-in-out infinite alternate;
+            animation-play-state: var(--wallpaper-play-state, running);
+        }
+
+        @keyframes aurora-drift {
+            from { transform: translate(-3%, -2%) scale(1); }
+            to { transform: translate(3%, 2%) scale(1.15) rotate(4deg); }
+        }
+
+        .wallpaper-video {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -2;
+            pointer-events: none;
+        }
+
+        .wallpaper-error {
+            position: fixed;
+            top: 12px;
+            right: 12px;
+            padding: 8px 12px;
+            background: var(--theme-surface);
+            color: var(--theme-foreground);
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            body.live-aurora::before { animation: none; }
         }
 
         .player {
@@ -634,6 +670,9 @@
 </head>
 
 <body>
+    <video id="wallpaper-video" class="wallpaper-video" muted loop playsinline
+           preload="metadata" aria-hidden="true" hidden></video>
+    <div id="wallpaper-error" class="wallpaper-error" role="status" hidden></div>
     <main class="player">
         <section id="now-playing-screen"
                  class="screen now-playing-screen is-active"
@@ -724,7 +763,7 @@
                 <span class="status-dot"></span>
                 <span id="status-text">Connecting</span>
             </div>
-            <div class="footer-brand">Kyle Room Speakers</div>
+            <div id="receiver-name" class="footer-brand">AirPlay Receiver</div>
             <div class="clock" aria-label="Local time and date">
                 <svg id="clock-period-icon" class="clock-icon" viewBox="0 0 24 24"
                      fill="none" stroke="currentColor" stroke-width="1.8"
@@ -753,6 +792,8 @@
     <script>
         const elements = {
             body: document.body,
+            wallpaperVideo: document.getElementById("wallpaper-video"),
+            wallpaperError: document.getElementById("wallpaper-error"),
             artworkContainer: document.getElementById("artwork-container"),
             lyricsArtworkContainer: document.getElementById("lyrics-artwork-container"),
             artwork: document.getElementById("artwork"),
@@ -761,6 +802,7 @@
             placeholder: document.getElementById("placeholder"),
             status: document.getElementById("status"),
             statusText: document.getElementById("status-text"),
+            receiverName: document.getElementById("receiver-name"),
             nowPlayingScreen: document.getElementById("now-playing-screen"),
             lyricsScreen: document.getElementById("lyrics-screen"),
             nowPlayingLyricsStatus: document.getElementById("now-playing-lyrics-status"),
@@ -825,6 +867,7 @@
         let dashboardSettings = null;
         let dashboardSettingsFingerprint = "";
         let dashboardSettingsLoadFailed = false;
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
         let albumPrimaryColor = null;
         const artworkLayers = [elements.artwork, elements.artworkNext];
         const artworkTransitionMs = 450;
@@ -988,6 +1031,7 @@
                 : background;
             let image = "none";
             let filter = "none";
+            let videoUrl = "";
 
             switch (settings.background_style) {
                 case "solid":
@@ -1024,13 +1068,76 @@
                     image = `linear-gradient(${overlay}, ${overlay}), url("/backgrounds/${encodeURIComponent(selectedImage.id)}")`;
                     break;
                 }
+                case "aurora":
+                    image = `radial-gradient(ellipse at 25% 35%, ${theme.colors.accent}88, transparent 55%),
+                        radial-gradient(ellipse at 75% 65%, ${theme.colors.secondary}66, transparent 55%),
+                        linear-gradient(135deg, ${background}, ${theme.colors.surface})`;
+                    break;
+                case "custom_video": {
+                    const selectedVideo = settings.custom_backgrounds?.find(
+                        item => item.id === settings.background_image_id
+                    );
+                    if (!selectedVideo) {
+                        throw new Error("The selected custom background does not exist.");
+                    }
+                    videoUrl = `/backgrounds/${encodeURIComponent(selectedVideo.id)}`;
+                    image = `linear-gradient(${overlay}, ${overlay})`;
+                    break;
+                }
                 default:
                     throw new Error("The selected dashboard background is not supported.");
             }
 
             elements.body.style.setProperty("--dashboard-background-image", image);
             elements.body.style.setProperty("--dashboard-background-filter", filter);
+            elements.body.classList.toggle("live-aurora", settings.background_style === "aurora");
+            const video = elements.wallpaperVideo;
+            if (video.getAttribute("src") !== (videoUrl || null)) {
+                video.pause();
+                elements.wallpaperError.hidden = true;
+                if (videoUrl) {
+                    video.src = videoUrl;
+                } else {
+                    video.removeAttribute("src");
+                    video.load();
+                }
+            }
+            video.hidden = !videoUrl;
+            updateWallpaperMotion();
         }
+
+        function updateWallpaperMotion() {
+            const shouldMove = !reducedMotion.matches
+                && (dashboardSettings?.wallpaper_motion !== "playing" || dashboardIsPlaying);
+            elements.body.style.setProperty("--wallpaper-play-state", shouldMove ? "running" : "paused");
+            const video = elements.wallpaperVideo;
+            if (!video.hidden && shouldMove) {
+                if (video.paused) {
+                    video.play().catch(error => {
+                        if (error.name !== "AbortError") {
+                            elements.wallpaperError.textContent = "Wallpaper video could not be played.";
+                            elements.wallpaperError.hidden = false;
+                            console.error("Wallpaper playback failed:", error);
+                        }
+                    });
+                }
+            } else {
+                video.pause();
+            }
+        }
+
+        reducedMotion.addEventListener("change", updateWallpaperMotion);
+        elements.wallpaperVideo.addEventListener("error", () => {
+            if (elements.wallpaperVideo.hidden) {
+                return;
+            }
+            elements.wallpaperError.textContent = "Wallpaper video could not be loaded.";
+            elements.wallpaperError.hidden = false;
+            console.error("Wallpaper video could not be loaded or decoded.");
+        });
+        elements.wallpaperVideo.addEventListener("loadeddata", () => {
+            elements.wallpaperError.hidden = true;
+        });
 
         function applyDashboardSettings(settings) {
             const fingerprint = JSON.stringify(settings);
@@ -1638,6 +1745,9 @@
         });
 
         function updateDashboard(data) {
+            elements.receiverName.textContent =
+                data.receiver_name || "AirPlay Receiver";
+
             const trackKey = [
                 data.title || "",
                 data.artist || "",
@@ -1670,7 +1780,11 @@
             elements.lyricsTrackMetadata.hidden = trackMetadata.length === 0;
 
             const playing = Boolean(data.playing);
+            const playbackChanged = dashboardIsPlaying !== playing;
             dashboardIsPlaying = playing;
+            if (playbackChanged) {
+                updateWallpaperMotion();
+            }
             if (playing) {
                 scheduleLyricsView();
             } else {
@@ -1761,6 +1875,8 @@
             } catch (error) {
                 elements.status.classList.remove("playing");
                 elements.statusText.textContent = "Connection Lost";
+                dashboardIsPlaying = false;
+                updateWallpaperMotion();
                 console.error("Dashboard update failed:", error);
             }
         }

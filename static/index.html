@@ -78,16 +78,6 @@
             filter: var(--dashboard-background-filter, none);
         }
 
-        body.live-aurora::before {
-            animation: aurora-drift 24s ease-in-out infinite alternate;
-            animation-play-state: var(--wallpaper-play-state, running);
-        }
-
-        @keyframes aurora-drift {
-            from { transform: translate(-3%, -2%) scale(1); }
-            to { transform: translate(3%, 2%) scale(1.15) rotate(4deg); }
-        }
-
         .wallpaper-video {
             position: fixed;
             inset: 0;
@@ -107,10 +97,6 @@
             color: var(--theme-foreground);
             border-radius: 6px;
             font-size: 13px;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            body.live-aurora::before { animation: none; }
         }
 
         .player {
@@ -667,6 +653,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="/static/live-wallpapers.css">
 </head>
 
 <body>
@@ -1069,9 +1056,7 @@
                     break;
                 }
                 case "aurora":
-                    image = `radial-gradient(ellipse at 25% 35%, ${theme.colors.accent}88, transparent 55%),
-                        radial-gradient(ellipse at 75% 65%, ${theme.colors.secondary}66, transparent 55%),
-                        linear-gradient(135deg, ${background}, ${theme.colors.surface})`;
+                case "floating_dots":
                     break;
                 case "custom_video": {
                     const selectedVideo = settings.custom_backgrounds?.find(
@@ -1091,6 +1076,14 @@
             elements.body.style.setProperty("--dashboard-background-image", image);
             elements.body.style.setProperty("--dashboard-background-filter", filter);
             elements.body.classList.toggle("live-aurora", settings.background_style === "aurora");
+            elements.body.classList.toggle("live-dots", settings.background_style === "floating_dots");
+            const primary = settings.wallpaper_use_theme_colors
+                ? theme.colors.accent : settings.wallpaper_primary_color;
+            const secondary = settings.wallpaper_use_theme_colors
+                ? theme.colors.secondary : settings.wallpaper_secondary_color;
+            elements.body.style.setProperty("--wallpaper-base", background);
+            elements.body.style.setProperty("--wallpaper-primary-glow", `${primary}88`);
+            elements.body.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
             const video = elements.wallpaperVideo;
             if (video.getAttribute("src") !== (videoUrl || null)) {
                 video.pause();

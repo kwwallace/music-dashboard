@@ -171,6 +171,15 @@
             z-index: -1;
         }
 
+        .preview.live-aurora::before,
+        .preview.live-dots::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+
         .preview-title {
             margin: 0 0 6px;
             font-size: 24px;
@@ -247,6 +256,7 @@
             color: #7de0b5;
         }
     </style>
+    <link rel="stylesheet" href="/static/live-wallpapers.css">
 </head>
 <body>
     <main class="shell">
@@ -278,6 +288,7 @@
                         <option value="blurred_art">Blurred album artwork</option>
                         <option value="custom_image">Custom image</option>
                         <option value="aurora">Live aurora</option>
+                        <option value="floating_dots">Floating dots</option>
                         <option value="custom_video">Live video</option>
                     </select>
                 </div>
@@ -314,6 +325,23 @@
                         <option value="playing">Only while music is playing</option>
                     </select>
                     <p class="help">Reduced-motion system preferences pause live wallpapers.</p>
+                </div>
+                <div class="check-row">
+                    <input id="wallpaper-use-theme-colors" type="checkbox">
+                    <label for="wallpaper-use-theme-colors">
+                        Use theme colors for live wallpapers
+                        <p>Uncheck to choose colors for aurora and floating dots.</p>
+                    </label>
+                </div>
+                <div class="color-grid">
+                    <label class="color-field" for="wallpaper-primary-color">
+                        Live wallpaper primary color
+                        <input id="wallpaper-primary-color" type="color" value="#ffdf79">
+                    </label>
+                    <label class="color-field" for="wallpaper-secondary-color">
+                        Live wallpaper secondary color
+                        <input id="wallpaper-secondary-color" type="color" value="#d0d0d8">
+                    </label>
                 </div>
 
                 <div id="theme-preview" class="preview" aria-label="Theme preview">
@@ -419,6 +447,9 @@
             backgroundImage: document.getElementById("background-image"),
             backgroundFile: document.getElementById("background-file"),
             wallpaperMotion: document.getElementById("wallpaper-motion"),
+            wallpaperUseThemeColors: document.getElementById("wallpaper-use-theme-colors"),
+            wallpaperPrimaryColor: document.getElementById("wallpaper-primary-color"),
+            wallpaperSecondaryColor: document.getElementById("wallpaper-secondary-color"),
             uploadBackground: document.getElementById("upload-background"),
             deleteBackground: document.getElementById("delete-background"),
             preview: document.getElementById("theme-preview"),
@@ -475,6 +506,16 @@
             elements.preview.style.setProperty("--preview-secondary", colors.secondary);
             elements.preview.style.setProperty("--preview-accent", colors.accent);
             elements.preview.style.setProperty("--preview-surface", colors.surface);
+            const useThemeColors = elements.wallpaperUseThemeColors.checked;
+            const primary = useThemeColors ? colors.accent : elements.wallpaperPrimaryColor.value;
+            const secondary = useThemeColors ? colors.secondary : elements.wallpaperSecondaryColor.value;
+            elements.wallpaperPrimaryColor.disabled = useThemeColors;
+            elements.wallpaperSecondaryColor.disabled = useThemeColors;
+            elements.preview.style.setProperty("--wallpaper-base", colors.background);
+            elements.preview.style.setProperty("--wallpaper-primary-glow", `${primary}88`);
+            elements.preview.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
+            elements.preview.classList.toggle("live-aurora", elements.backgroundStyle.value === "aurora");
+            elements.preview.classList.toggle("live-dots", elements.backgroundStyle.value === "floating_dots");
             const selectedImage = settingsData?.custom_backgrounds.find(
                 image => image.id === elements.backgroundImage.value
             );
@@ -491,7 +532,6 @@
                 gradient: `linear-gradient(135deg, ${colors.background}, ${colors.surface})`,
                 album_glow: `radial-gradient(circle at 20% 30%, ${colors.accent}, transparent 65%), ${colors.background}`,
                 blurred_art: `linear-gradient(${overlay}, ${overlay}), url("/artwork")`,
-                aurora: `radial-gradient(ellipse at 25% 35%, ${colors.accent}88, transparent 55%), radial-gradient(ellipse at 75% 65%, ${colors.secondary}66, transparent 55%), linear-gradient(135deg, ${colors.background}, ${colors.surface})`,
                 custom_image: selectedImage
                     ? `linear-gradient(${overlay}, ${overlay}), url("/backgrounds/${encodeURIComponent(selectedImage.id)}")`
                     : "none"
@@ -614,6 +654,9 @@
             elements.disableAnimatedArtwork.checked =
                 settingsData.disable_animated_artwork;
             elements.wallpaperMotion.value = settingsData.wallpaper_motion;
+            elements.wallpaperUseThemeColors.checked = settingsData.wallpaper_use_theme_colors;
+            elements.wallpaperPrimaryColor.value = settingsData.wallpaper_primary_color;
+            elements.wallpaperSecondaryColor.value = settingsData.wallpaper_secondary_color;
             elements.lyricDelay.value = settingsData.lyric_delay_seconds;
             elements.lyricsSwitchDelay.value =
                 settingsData.lyrics_auto_switch_seconds;
@@ -702,6 +745,17 @@
             updatePreview(getColorInputs());
         });
 
+        [
+            elements.wallpaperUseThemeColors,
+            elements.wallpaperPrimaryColor,
+            elements.wallpaperSecondaryColor
+        ].forEach(input => input.addEventListener("input", () => {
+            const theme = getTheme(elements.themeSelect.value);
+            if (theme) {
+                updatePreview(theme.colors);
+            }
+        }));
+
         elements.form.addEventListener("submit", async event => {
             event.preventDefault();
             elements.saveSettingsButton.disabled = true;
@@ -719,6 +773,9 @@
                         background_style: elements.backgroundStyle.value,
                         background_image_id: elements.backgroundImage.value,
                         wallpaper_motion: elements.wallpaperMotion.value,
+                        wallpaper_use_theme_colors: elements.wallpaperUseThemeColors.checked,
+                        wallpaper_primary_color: elements.wallpaperPrimaryColor.value,
+                        wallpaper_secondary_color: elements.wallpaperSecondaryColor.value,
                         lyric_delay_seconds: Number(elements.lyricDelay.value),
                         lyrics_auto_switch_seconds:
                             Number(elements.lyricsSwitchDelay.value)

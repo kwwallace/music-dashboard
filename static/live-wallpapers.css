@@ -1,0 +1,41 @@
+.live-aurora::before,
+.live-dots::before {
+    background-color: var(--wallpaper-base);
+    background-repeat: no-repeat;
+    filter: none;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+.live-aurora::before {
+    background-image:
+        radial-gradient(ellipse at center, var(--wallpaper-primary-glow), transparent 65%),
+        radial-gradient(ellipse at center, var(--wallpaper-secondary-glow), transparent 65%);
+    background-size: 80% 130%, 85% 130%;
+    animation: aurora-drift 10s ease-in-out infinite alternate;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes aurora-drift {
+    from { background-position: -25% 0%, 125% 100%; }
+    to { background-position: 110% 100%, -10% 0%; }
+}
+
+.live-dots::before {
+    background-image:
+        radial-gradient(circle, var(--wallpaper-primary-glow) 2px, transparent 3px),
+        radial-gradient(circle, var(--wallpaper-secondary-glow) 3px, transparent 4px);
+    background-size: 97px 113px, 151px 137px;
+    background-repeat: repeat;
+    animation: dots-float 12s linear infinite;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes dots-float {
+    from { background-position: 0 0, 0 0; }
+    to { background-position: 97px -113px, -151px -137px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .live-aurora::before,
+    .live-dots::before { animation: none; }
+}

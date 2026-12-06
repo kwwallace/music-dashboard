@@ -62,6 +62,7 @@ BACKGROUND_STYLES = {
     "blurred_art",
     "custom_image",
     "aurora",
+    "floating_dots",
     "custom_video",
 }
 
@@ -120,6 +121,9 @@ DEFAULT_SETTINGS = {
     "background_style": "album_glow",
     "background_image_id": "",
     "wallpaper_motion": "always",
+    "wallpaper_use_theme_colors": True,
+    "wallpaper_primary_color": "#ffdf79",
+    "wallpaper_secondary_color": "#d0d0d8",
     "lyric_delay_seconds": 1.32,
     "lyrics_auto_switch_seconds": 15,
     "custom_themes": [],
@@ -441,12 +445,23 @@ def validate_settings_preferences(
         "background_style",
         "background_image_id",
         "wallpaper_motion",
+        "wallpaper_use_theme_colors",
+        "wallpaper_primary_color",
+        "wallpaper_secondary_color",
         "lyric_delay_seconds",
         "lyrics_auto_switch_seconds",
     }
     if not isinstance(payload, dict):
         raise ValueError("Settings contain unexpected or missing fields")
-    payload = {"wallpaper_motion": "always", **payload}
+    payload = {
+        key: DEFAULT_SETTINGS[key]
+        for key in (
+            "wallpaper_motion",
+            "wallpaper_use_theme_colors",
+            "wallpaper_primary_color",
+            "wallpaper_secondary_color",
+        )
+    } | payload
     if set(payload) != expected_keys:
         raise ValueError("Settings contain unexpected or missing fields")
 
@@ -498,6 +513,16 @@ def validate_settings_preferences(
     if wallpaper_motion not in ("always", "playing"):
         raise ValueError("Wallpaper motion must be always or playing")
 
+    wallpaper_use_theme_colors = payload["wallpaper_use_theme_colors"]
+    if not isinstance(wallpaper_use_theme_colors, bool):
+        raise ValueError("Wallpaper theme colors must be enabled or disabled")
+    wallpaper_colors = {}
+    for key in ("wallpaper_primary_color", "wallpaper_secondary_color"):
+        color = payload[key]
+        if not isinstance(color, str) or re.fullmatch(r"#[0-9a-fA-F]{6}", color) is None:
+            raise ValueError("Wallpaper colors must be six-digit hexadecimal values")
+        wallpaper_colors[key] = color
+
     lyric_delay_seconds = payload["lyric_delay_seconds"]
     if (
         isinstance(lyric_delay_seconds, bool)
@@ -524,6 +549,8 @@ def validate_settings_preferences(
         "background_style": background_style,
         "background_image_id": background_image_id,
         "wallpaper_motion": wallpaper_motion,
+        "wallpaper_use_theme_colors": wallpaper_use_theme_colors,
+        **wallpaper_colors,
         "lyric_delay_seconds": float(lyric_delay_seconds),
         "lyrics_auto_switch_seconds": float(lyrics_auto_switch_seconds),
     }
@@ -574,6 +601,9 @@ def load_dashboard_settings():
             "background_style",
             "background_image_id",
             "wallpaper_motion",
+            "wallpaper_use_theme_colors",
+            "wallpaper_primary_color",
+            "wallpaper_secondary_color",
             "lyric_delay_seconds",
             "lyrics_auto_switch_seconds",
         )

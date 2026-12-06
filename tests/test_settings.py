@@ -39,6 +39,9 @@ class DashboardSettingsTests(unittest.TestCase):
             "background_style": "album_glow",
             "background_image_id": "",
             "wallpaper_motion": "always",
+            "wallpaper_use_theme_colors": True,
+            "wallpaper_primary_color": "#ffdf79",
+            "wallpaper_secondary_color": "#d0d0d8",
             "lyric_delay_seconds": 1.32,
             "lyrics_auto_switch_seconds": 15,
         }
@@ -69,6 +72,9 @@ class DashboardSettingsTests(unittest.TestCase):
             {**self.preferences, "show_airplay_badge": "false"},
             {**self.preferences, "disable_animated_artwork": "false"},
             {**self.preferences, "wallpaper_motion": "sometimes"},
+            {**self.preferences, "wallpaper_use_theme_colors": "yes"},
+            {**self.preferences, "wallpaper_primary_color": "red"},
+            {**self.preferences, "wallpaper_secondary_color": "#123456;"},
             {**self.preferences, "lyric_delay_seconds": 5.01},
             {**self.preferences, "lyrics_auto_switch_seconds": float("nan")},
         ]
@@ -136,6 +142,24 @@ class DashboardSettingsTests(unittest.TestCase):
             app.validate_settings_preferences(
                 {**preferences, "background_style": "custom_image"}, [], [video]
             )
+
+    def test_floating_dots_accepts_custom_colors(self):
+        preferences = {
+            **self.preferences,
+            "background_style": "floating_dots",
+            "wallpaper_use_theme_colors": False,
+            "wallpaper_primary_color": "#123abc",
+            "wallpaper_secondary_color": "#fedcba",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(app, "SETTINGS_FILE", Path(directory) / "settings.json"):
+                settings = {
+                    **app.validate_settings_preferences(preferences, []),
+                    "custom_themes": [],
+                    "custom_backgrounds": [],
+                }
+                app.save_dashboard_settings(settings)
+                self.assertEqual(app.load_dashboard_settings(), settings)
 
     def test_video_formats_and_image_size_limit(self):
         self.assertEqual(
@@ -279,6 +303,7 @@ class DashboardSettingsTests(unittest.TestCase):
         self.assertTrue(settings["show_airplay_badge"])
         self.assertFalse(settings["disable_animated_artwork"])
         self.assertEqual(settings["wallpaper_motion"], "always")
+        self.assertTrue(settings["wallpaper_use_theme_colors"])
 
 
 class BackgroundUploadTests(unittest.IsolatedAsyncioTestCase):

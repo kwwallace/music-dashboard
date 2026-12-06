@@ -82,6 +82,24 @@
             background: var(--surface);
         }
 
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 20px 0 0;
+        }
+
+        .tabs button[aria-selected="true"] {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: var(--surface);
+        }
+
+        .tabs button:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 3px;
+        }
+
         .field {
             display: grid;
             gap: 8px;
@@ -270,15 +288,56 @@
             protection is not enabled yet.
         </p>
 
+        <div class="tabs" role="tablist" aria-label="Settings categories">
+            <button type="button" role="tab" id="appearance-tab"
+                    aria-controls="appearance-panel" aria-selected="true">Appearance</button>
+            <button type="button" role="tab" id="wallpapers-tab"
+                    aria-controls="wallpapers-panel" aria-selected="false" tabindex="-1">Wallpapers</button>
+            <button type="button" role="tab" id="lyrics-tab"
+                    aria-controls="lyrics-panel" aria-selected="false" tabindex="-1">Lyrics</button>
+            <button type="button" role="tab" id="themes-tab"
+                    aria-controls="themes-panel" aria-selected="false" tabindex="-1">Custom themes</button>
+        </div>
+
         <form id="settings-form">
-            <section class="card" aria-labelledby="appearance-heading">
-                <h2 id="appearance-heading">Appearance</h2>
+            <section id="appearance-panel" class="card" role="tabpanel"
+                     aria-labelledby="appearance-tab" tabindex="0">
+                <h2>Appearance</h2>
                 <div class="field">
                     <label for="theme-select">Theme</label>
                     <select id="theme-select" name="theme_id" required></select>
                     <p class="help">Choose a built-in theme or one you created.</p>
                 </div>
 
+                <div class="check-row">
+                    <input id="album-color-text" name="album_color_text"
+                           type="checkbox">
+                    <label for="album-color-text">
+                        Tint track text using album artwork
+                        <p>The text color is adjusted to maintain contrast.</p>
+                    </label>
+                </div>
+                <div class="check-row">
+                    <input id="show-airplay-badge" name="show_airplay_badge"
+                           type="checkbox">
+                    <label for="show-airplay-badge">
+                        Show AirPlay format badge
+                        <p>Displays the incoming AirPlay codec and format on the dashboard.</p>
+                    </label>
+                </div>
+                <div class="check-row">
+                    <input id="disable-animated-artwork"
+                           name="disable_animated_artwork" type="checkbox">
+                    <label for="disable-animated-artwork">
+                        Disable animated album artwork
+                        <p>Stops animated artwork lookups and playback; static album artwork remains available.</p>
+                    </label>
+                </div>
+            </section>
+
+            <section id="wallpapers-panel" class="card" role="tabpanel"
+                     aria-labelledby="wallpapers-tab" tabindex="0" hidden>
+                <h2>Wallpapers</h2>
                 <div class="field">
                     <label for="background-style">Background style</label>
                     <select id="background-style" name="background_style" required>
@@ -344,42 +403,11 @@
                     </label>
                 </div>
 
-                <div id="theme-preview" class="preview" aria-label="Theme preview">
-                    <video id="preview-video" class="preview-video" muted loop playsinline
-                           aria-hidden="true" hidden></video>
-                    <h3 class="preview-title">Now Playing</h3>
-                    <p class="preview-secondary">Artist and album details</p>
-                    <span class="preview-accent">AirPlay · ALAC · 44.1 kHz</span>
-                </div>
-
-                <div class="check-row">
-                    <input id="album-color-text" name="album_color_text"
-                           type="checkbox">
-                    <label for="album-color-text">
-                        Tint track text using album artwork
-                        <p>The text color is adjusted to maintain contrast.</p>
-                    </label>
-                </div>
-                <div class="check-row">
-                    <input id="show-airplay-badge" name="show_airplay_badge"
-                           type="checkbox">
-                    <label for="show-airplay-badge">
-                        Show AirPlay format badge
-                        <p>Displays the incoming AirPlay codec and format on the dashboard.</p>
-                    </label>
-                </div>
-                <div class="check-row">
-                    <input id="disable-animated-artwork"
-                           name="disable_animated_artwork" type="checkbox">
-                    <label for="disable-animated-artwork">
-                        Disable animated album artwork
-                        <p>Stops animated artwork lookups and playback; static album artwork remains available.</p>
-                    </label>
-                </div>
             </section>
 
-            <section class="card" aria-labelledby="lyrics-heading">
-                <h2 id="lyrics-heading">Lyrics</h2>
+            <section id="lyrics-panel" class="card" role="tabpanel"
+                     aria-labelledby="lyrics-tab" tabindex="0" hidden>
+                <h2>Lyrics</h2>
                 <div class="field">
                     <label for="lyric-delay">Highlight delay (seconds)</label>
                     <input id="lyric-delay" name="lyric_delay_seconds"
@@ -404,9 +432,11 @@
             </section>
         </form>
 
-        <section class="card" aria-labelledby="custom-theme-heading">
-            <h2 id="custom-theme-heading">Custom themes</h2>
-            <p>Create a theme and it will be added to the theme selector.</p>
+        <section id="themes-panel" class="card" role="tabpanel"
+                 aria-labelledby="themes-tab" tabindex="0" hidden>
+            <h2>Custom themes</h2>
+            <p>Create a theme to add it to the selector. To delete a custom
+                theme, first select it on the Appearance tab.</p>
             <div class="field">
                 <label for="custom-theme-name">Theme name</label>
                 <input id="custom-theme-name" type="text"
@@ -423,6 +453,13 @@
                 </button>
             </div>
         </section>
+        <div id="theme-preview" class="preview" aria-label="Theme preview">
+            <video id="preview-video" class="preview-video" muted loop playsinline
+                   aria-hidden="true" hidden></video>
+            <h3 class="preview-title">Now Playing</h3>
+            <p class="preview-secondary">Artist and album details</p>
+            <span class="preview-accent">AirPlay · ALAC · 44.1 kHz</span>
+        </div>
         <div class="page-actions">
             <button id="save-settings" class="primary" type="submit"
                     form="settings-form">Save changes</button>
@@ -469,6 +506,54 @@
         let settingsData = null;
         let builtInThemes = {};
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const tabs = [...document.querySelectorAll('[role="tab"]')];
+
+        function selectTab(selected, focus = false) {
+            for (const tab of tabs) {
+                const active = tab === selected;
+                tab.setAttribute("aria-selected", String(active));
+                tab.tabIndex = active ? 0 : -1;
+                document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+            }
+            if (focus) {
+                selected.focus();
+            }
+        }
+
+        for (const tab of tabs) {
+            tab.addEventListener("click", () => selectTab(tab));
+            tab.addEventListener("keydown", event => {
+                const index = tabs.indexOf(tab);
+                let next;
+                if (event.key === "ArrowRight") {
+                    next = (index + 1) % tabs.length;
+                } else if (event.key === "ArrowLeft") {
+                    next = (index - 1 + tabs.length) % tabs.length;
+                } else if (event.key === "Home") {
+                    next = 0;
+                } else if (event.key === "End") {
+                    next = tabs.length - 1;
+                } else {
+                    return;
+                }
+                event.preventDefault();
+                selectTab(tabs[next], true);
+            });
+        }
+
+        let invalidTabSelected = false;
+        elements.form.addEventListener("invalid", event => {
+            if (invalidTabSelected) {
+                return;
+            }
+            const panel = event.target.closest('[role="tabpanel"]');
+            const tab = tabs.find(item => item.getAttribute("aria-controls") === panel?.id);
+            if (tab) {
+                selectTab(tab);
+                invalidTabSelected = true;
+                queueMicrotask(() => { invalidTabSelected = false; });
+            }
+        }, true);
 
         function setStatus(message, state = "") {
             elements.status.textContent = message;
@@ -574,7 +659,7 @@
             }
         });
 
-        function renderBackgroundImages() {
+        function renderBackgroundImages(selectedId) {
             const placeholder = document.createElement("option");
             placeholder.value = "";
             placeholder.textContent = settingsData.custom_backgrounds.length
@@ -587,7 +672,7 @@
                 return option;
             });
             elements.backgroundImage.replaceChildren(placeholder, ...options);
-            elements.backgroundImage.value = settingsData.background_image_id;
+            elements.backgroundImage.value = selectedId;
             elements.backgroundStyle.querySelector(
                 'option[value="custom_image"]'
             ).disabled = !settingsData.custom_backgrounds.some(item => ["jpg", "png"].includes(item.extension));
@@ -615,7 +700,7 @@
             }
         }
 
-        function renderThemeOptions() {
+        function renderThemeOptions(selectedId) {
             const builtInGroup = document.createElement("optgroup");
             builtInGroup.label = "Built-in";
             for (const [themeId, theme] of Object.entries(builtInThemes)) {
@@ -638,28 +723,46 @@
                 elements.themeSelect.append(customGroup);
             }
 
-            elements.themeSelect.value = settingsData.theme_id;
+            elements.themeSelect.value = selectedId;
             elements.deleteCustomTheme.disabled =
                 !settingsData.custom_themes.some(
                     theme => theme.id === elements.themeSelect.value
                 );
         }
 
-        function renderSettings() {
-            renderThemeOptions();
-            elements.backgroundStyle.value = settingsData.background_style;
-            renderBackgroundImages();
-            elements.albumColorText.checked = settingsData.album_color_text;
-            elements.showAirplayBadge.checked = settingsData.show_airplay_badge;
+        function capturePreferences() {
+            return {
+                theme_id: elements.themeSelect.value,
+                background_style: elements.backgroundStyle.value,
+                background_image_id: elements.backgroundImage.value,
+                album_color_text: elements.albumColorText.checked,
+                show_airplay_badge: elements.showAirplayBadge.checked,
+                disable_animated_artwork: elements.disableAnimatedArtwork.checked,
+                wallpaper_motion: elements.wallpaperMotion.value,
+                wallpaper_use_theme_colors: elements.wallpaperUseThemeColors.checked,
+                wallpaper_primary_color: elements.wallpaperPrimaryColor.value,
+                wallpaper_secondary_color: elements.wallpaperSecondaryColor.value,
+                lyric_delay_seconds: elements.lyricDelay.value,
+                lyrics_auto_switch_seconds: elements.lyricsSwitchDelay.value
+            };
+        }
+
+        function renderSettings(pending = {}) {
+            const values = { ...settingsData, ...pending };
+            renderThemeOptions(values.theme_id);
+            elements.backgroundStyle.value = values.background_style;
+            renderBackgroundImages(values.background_image_id);
+            elements.albumColorText.checked = values.album_color_text;
+            elements.showAirplayBadge.checked = values.show_airplay_badge;
             elements.disableAnimatedArtwork.checked =
-                settingsData.disable_animated_artwork;
-            elements.wallpaperMotion.value = settingsData.wallpaper_motion;
-            elements.wallpaperUseThemeColors.checked = settingsData.wallpaper_use_theme_colors;
-            elements.wallpaperPrimaryColor.value = settingsData.wallpaper_primary_color;
-            elements.wallpaperSecondaryColor.value = settingsData.wallpaper_secondary_color;
-            elements.lyricDelay.value = settingsData.lyric_delay_seconds;
+                values.disable_animated_artwork;
+            elements.wallpaperMotion.value = values.wallpaper_motion;
+            elements.wallpaperUseThemeColors.checked = values.wallpaper_use_theme_colors;
+            elements.wallpaperPrimaryColor.value = values.wallpaper_primary_color;
+            elements.wallpaperSecondaryColor.value = values.wallpaper_secondary_color;
+            elements.lyricDelay.value = values.lyric_delay_seconds;
             elements.lyricsSwitchDelay.value =
-                settingsData.lyrics_auto_switch_seconds;
+                values.lyrics_auto_switch_seconds;
             const selectedTheme = getTheme(elements.themeSelect.value);
             if (selectedTheme) {
                 setColorInputs(selectedTheme.colors);
@@ -803,7 +906,7 @@
             elements.uploadBackground.disabled = true;
             setStatus("Uploading background…");
             try {
-                settingsData = await requestJson(
+                const newSettings = await requestJson(
                     `/api/settings/backgrounds?filename=${encodeURIComponent(file.name)}`,
                     {
                         method: "POST",
@@ -813,9 +916,13 @@
                         body: file
                     }
                 );
+                const pending = capturePreferences();
+                delete pending.background_style;
+                delete pending.background_image_id;
+                settingsData = newSettings;
                 builtInThemes = settingsData.built_in_themes;
                 elements.backgroundFile.value = "";
-                renderSettings();
+                renderSettings(pending);
                 setStatus("Background uploaded and selected.", "success");
             } catch (error) {
                 setStatus(`Could not upload background: ${error.message}`, "error");
@@ -834,12 +941,16 @@
             elements.deleteBackground.disabled = true;
             setStatus("Deleting background…");
             try {
-                settingsData = await requestJson(
+                const newSettings = await requestJson(
                     `/api/settings/backgrounds/${encodeURIComponent(backgroundId)}`,
                     { method: "DELETE" }
                 );
+                const pending = capturePreferences();
+                delete pending.background_style;
+                delete pending.background_image_id;
+                settingsData = newSettings;
                 builtInThemes = settingsData.built_in_themes;
-                renderSettings();
+                renderSettings(pending);
                 setStatus("Background deleted.", "success");
             } catch (error) {
                 setStatus(`Could not delete background: ${error.message}`, "error");
@@ -859,7 +970,7 @@
             elements.saveCustomTheme.disabled = true;
             setStatus("Adding custom theme…");
             try {
-                settingsData = await requestJson("/api/settings/themes", {
+                const newSettings = await requestJson("/api/settings/themes", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -867,9 +978,12 @@
                         colors: getColorInputs()
                     })
                 });
+                const pending = capturePreferences();
+                delete pending.theme_id;
+                settingsData = newSettings;
                 builtInThemes = settingsData.built_in_themes;
                 elements.themeName.value = "";
-                renderSettings();
+                renderSettings(pending);
                 setStatus("Custom theme added and selected.", "success");
             } catch (error) {
                 setStatus(`Could not add theme: ${error.message}`, "error");
@@ -888,12 +1002,15 @@
             elements.deleteCustomTheme.disabled = true;
             setStatus("Deleting custom theme…");
             try {
-                settingsData = await requestJson(
+                const newSettings = await requestJson(
                     `/api/settings/themes/${encodeURIComponent(themeId)}`,
                     { method: "DELETE" }
                 );
+                const pending = capturePreferences();
+                delete pending.theme_id;
+                settingsData = newSettings;
                 builtInThemes = settingsData.built_in_themes;
-                renderSettings();
+                renderSettings(pending);
                 setStatus("Custom theme deleted.", "success");
             } catch (error) {
                 setStatus(`Could not delete theme: ${error.message}`, "error");

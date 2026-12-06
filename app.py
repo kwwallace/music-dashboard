@@ -2169,7 +2169,7 @@ async def delete_custom_theme(theme_id: str, response: Response):
 
 
 @app.post("/api/settings/backgrounds")
-async def create_custom_background(request: Request, response: Response):
+async def create_custom_background(request: Request, response: Response, select: bool = True):
     if len(dashboard_settings["custom_backgrounds"]) >= MAX_CUSTOM_BACKGROUNDS:
         raise HTTPException(
             status_code=409,
@@ -2210,13 +2210,16 @@ async def create_custom_background(request: Request, response: Response):
     )
     new_settings = {
         **dashboard_settings,
-        "background_style": "custom_video" if extension in {"mp4", "webm"} else "custom_image",
-        "background_image_id": background["id"],
         "custom_backgrounds": [
             *dashboard_settings["custom_backgrounds"],
             background,
         ],
     }
+    if select:
+        new_settings["background_style"] = (
+            "custom_video" if extension in {"mp4", "webm"} else "custom_image"
+        )
+        new_settings["background_image_id"] = background["id"]
     try:
         store_dashboard_settings(new_settings)
     except OSError:
@@ -2224,7 +2227,10 @@ async def create_custom_background(request: Request, response: Response):
         raise
 
     response.headers["Cache-Control"] = "no-store"
-    return public_settings()
+    result = public_settings()
+    if not select:
+        result["uploaded_background_id"] = background["id"]
+    return result
 
 
 @app.delete("/api/settings/backgrounds/{background_id}")

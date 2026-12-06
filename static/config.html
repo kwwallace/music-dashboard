@@ -215,6 +215,76 @@
             color: var(--preview-accent, #ffdf79);
         }
 
+        .wallpaper-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 16px 0;
+        }
+
+        .wallpaper-filters button[aria-pressed="true"] {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .wallpaper-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+            gap: 12px;
+        }
+
+        .wallpaper-tile {
+            min-width: 0;
+            padding: 5px;
+            text-align: left;
+        }
+
+        .wallpaper-tile[aria-pressed="true"] {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent);
+        }
+
+        .wallpaper-tile:focus-visible, .wallpaper-filters button:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 3px;
+        }
+
+        .wallpaper-thumbnail {
+            position: relative;
+            display: block;
+            overflow: hidden;
+            isolation: isolate;
+            aspect-ratio: 16 / 9;
+            border-radius: 5px;
+            background: var(--wallpaper-base);
+            background-position: center;
+            background-size: cover;
+            --wallpaper-play-state: paused;
+        }
+
+        .wallpaper-thumbnail.live-wallpaper::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+        }
+
+        .wallpaper-tile:hover .wallpaper-thumbnail,
+        .wallpaper-tile:focus-visible .wallpaper-thumbnail {
+            --wallpaper-play-state: running;
+        }
+
+        .wallpaper-thumbnail video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .wallpaper-label {
+            display: block;
+            padding: 8px 4px 4px;
+            overflow-wrap: anywhere;
+        }
+
         .color-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -338,33 +408,17 @@
             <section id="wallpapers-panel" class="card" role="tabpanel"
                      aria-labelledby="wallpapers-tab" tabindex="0" hidden>
                 <h2>Wallpapers</h2>
-                <div class="field">
-                    <label for="background-style">Background style</label>
-                    <select id="background-style" name="background_style" required>
-                        <option value="solid">Solid color</option>
-                        <option value="gradient">Color gradient</option>
-                        <option value="album_glow">Album-art glow</option>
-                        <option value="blurred_art">Blurred album artwork</option>
-                        <option value="custom_image">Custom image</option>
-                        <option value="aurora">Live aurora</option>
-                        <option value="floating_dots">Floating dots</option>
-                        <option value="flowing_waves">Flowing waves</option>
-                        <option value="starfield">Starfield</option>
-                        <option value="floating_bubbles">Floating bubbles</option>
-                        <option value="clouds">Slow-moving clouds</option>
-                        <option value="geometric">Geometric patterns</option>
-                        <option value="custom_video">Live video</option>
-                    </select>
+                <input id="background-style" name="background_style" type="hidden">
+                <input id="background-image" name="background_image_id" type="hidden">
+                <p class="help">Choose a wallpaper, then save changes to apply it to the dashboard. Hover or focus a tile to preview motion.</p>
+                <div class="wallpaper-filters" role="group" aria-label="Wallpaper categories">
+                    <button type="button" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" data-filter="static" aria-pressed="false">Static</button>
+                    <button type="button" data-filter="animated" aria-pressed="false">Animated</button>
+                    <button type="button" data-filter="uploaded" aria-pressed="false">Uploaded</button>
                 </div>
-                <div class="field">
-                    <label for="background-image">Uploaded background</label>
-                    <select id="background-image" name="background_image_id">
-                        <option value="">Choose an uploaded background</option>
-                    </select>
-                    <p class="help">
-                        Selecting a background switches to its corresponding style.
-                    </p>
-                </div>
+                <div id="wallpaper-gallery" class="wallpaper-gallery" aria-label="Wallpapers"></div>
+                <p id="wallpaper-empty" class="help" hidden>No uploaded wallpapers yet.</p>
                 <div class="field">
                     <label for="background-file">Upload a custom background</label>
                     <input id="background-file" type="file"
@@ -497,6 +551,8 @@
             themeSelect: document.getElementById("theme-select"),
             backgroundStyle: document.getElementById("background-style"),
             backgroundImage: document.getElementById("background-image"),
+            wallpaperGallery: document.getElementById("wallpaper-gallery"),
+            wallpaperEmpty: document.getElementById("wallpaper-empty"),
             backgroundFile: document.getElementById("background-file"),
             wallpaperMotion: document.getElementById("wallpaper-motion"),
             wallpaperUseAlbumColors: document.getElementById("wallpaper-use-album-colors"),
@@ -524,6 +580,21 @@
         let builtInThemes = {};
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
         const tabs = [...document.querySelectorAll('[role="tab"]')];
+        const wallpaperFilters = [...document.querySelectorAll("[data-filter]")];
+        const wallpapers = [
+            { style: "solid", name: "Solid color", category: "static" },
+            { style: "gradient", name: "Color gradient", category: "static" },
+            { style: "album_glow", name: "Album-art glow", category: "static" },
+            { style: "blurred_art", name: "Blurred album artwork", category: "static" },
+            { style: "aurora", name: "Live aurora", category: "animated" },
+            { style: "floating_dots", name: "Floating dots", category: "animated" },
+            { style: "flowing_waves", name: "Flowing waves", category: "animated" },
+            { style: "starfield", name: "Starfield", category: "animated" },
+            { style: "floating_bubbles", name: "Floating bubbles", category: "animated" },
+            { style: "clouds", name: "Slow-moving clouds", category: "animated" },
+            { style: "geometric", name: "Geometric patterns", category: "animated" }
+        ];
+        let wallpaperFilter = "all";
 
         function selectTab(selected, focus = false) {
             for (const tab of tabs) {
@@ -616,6 +687,11 @@
             elements.preview.style.setProperty("--wallpaper-base", colors.background);
             elements.preview.style.setProperty("--wallpaper-primary-glow", `${primary}88`);
             elements.preview.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
+            elements.wallpaperGallery.style.setProperty("--wallpaper-base", colors.background);
+            elements.wallpaperGallery.style.setProperty("--wallpaper-primary-glow", `${primary}88`);
+            elements.wallpaperGallery.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
+            elements.wallpaperGallery.style.setProperty("--gallery-surface", colors.surface);
+            elements.wallpaperGallery.style.setProperty("--gallery-accent", colors.accent);
             const isLive = applyLiveWallpaperStyle(elements.preview, elements.backgroundStyle.value);
             elements.albumColorPreviewNote.hidden =
                 !elements.wallpaperUseAlbumColors.checked || !isLive;
@@ -675,29 +751,111 @@
             if (theme) {
                 updatePreview(theme.colors);
             }
+            for (const video of elements.wallpaperGallery.querySelectorAll("video")) {
+                const tile = video.closest(".wallpaper-tile");
+                if (
+                    reducedMotion.matches ||
+                    !tile ||
+                    !(tile.matches(":hover") || tile === document.activeElement)
+                ) {
+                    video.pause();
+                } else {
+                    if (!video.src) {
+                        video.src = video.dataset.src;
+                    }
+                    video.play().catch(error => {
+                        if (error.name !== "AbortError") {
+                            setStatus("The background video could not be played in this browser.", "error");
+                            console.error("Background thumbnail playback failed:", error);
+                        }
+                    });
+                }
+            }
         });
 
-        function renderBackgroundImages(selectedId) {
-            const placeholder = document.createElement("option");
-            placeholder.value = "";
-            placeholder.textContent = settingsData.custom_backgrounds.length
-                ? "Choose an uploaded background"
-                : "No custom backgrounds uploaded";
-            const options = settingsData.custom_backgrounds.map(image => {
-                const option = document.createElement("option");
-                option.value = image.id;
-                option.textContent = image.name;
-                return option;
+        function updateGallerySelection() {
+            for (const tile of elements.wallpaperGallery.querySelectorAll(".wallpaper-tile")) {
+                tile.setAttribute("aria-pressed", String(
+                    tile.dataset.style === elements.backgroundStyle.value &&
+                    (tile.dataset.id || "") === (tile.dataset.id ? elements.backgroundImage.value : "")
+                ));
+            }
+            elements.deleteBackground.disabled = !(
+                ["custom_image", "custom_video"].includes(elements.backgroundStyle.value) &&
+                elements.backgroundImage.value
+            );
+        }
+
+        function renderWallpaperGallery() {
+            const uploads = settingsData.custom_backgrounds.map(item => ({
+                id: item.id,
+                name: item.name,
+                style: ["mp4", "webm"].includes(item.extension) ? "custom_video" : "custom_image",
+                category: "uploaded"
+            }));
+            const visible = [...wallpapers, ...uploads].filter(
+                item => wallpaperFilter === "all" || item.category === wallpaperFilter
+            );
+            const tiles = visible.map(item => {
+                const tile = document.createElement("button");
+                tile.type = "button";
+                tile.className = "wallpaper-tile";
+                tile.dataset.style = item.style;
+                tile.dataset.id = item.id || "";
+                const thumbnail = document.createElement("span");
+                thumbnail.className = "wallpaper-thumbnail";
+                thumbnail.setAttribute("aria-hidden", "true");
+                applyLiveWallpaperStyle(thumbnail, item.style);
+                const imageUrl = item.id ? `/backgrounds/${encodeURIComponent(item.id)}` : "";
+                const backgrounds = {
+                    gradient: "linear-gradient(135deg, var(--wallpaper-base), var(--gallery-surface))",
+                    album_glow: "radial-gradient(circle at 20% 30%, var(--gallery-accent), transparent 65%), var(--wallpaper-base)",
+                    blurred_art: 'linear-gradient(#10101499, #10101499), url("/artwork")',
+                    custom_image: `url("${imageUrl}")`
+                };
+                thumbnail.style.backgroundImage = backgrounds[item.style] || "none";
+                if (item.style === "custom_video") {
+                    const video = document.createElement("video");
+                    video.muted = true;
+                    video.loop = true;
+                    video.playsInline = true;
+                    video.preload = "none";
+                    video.dataset.src = imageUrl;
+                    thumbnail.append(video);
+                    const updateVideo = () => {
+                        if (!reducedMotion.matches && (tile.matches(":hover") || tile === document.activeElement)) {
+                            if (!video.src) video.src = video.dataset.src;
+                            video.play().catch(error => {
+                                if (error.name !== "AbortError") {
+                                    setStatus("The background video could not be played in this browser.", "error");
+                                    console.error("Background thumbnail playback failed:", error);
+                                }
+                            });
+                        } else {
+                            video.pause();
+                        }
+                    };
+                    tile.addEventListener("mouseenter", updateVideo);
+                    tile.addEventListener("mouseleave", updateVideo);
+                    tile.addEventListener("focus", updateVideo);
+                    tile.addEventListener("blur", updateVideo);
+                }
+                const label = document.createElement("span");
+                label.className = "wallpaper-label";
+                label.textContent = item.name;
+                tile.append(thumbnail, label);
+                tile.addEventListener("click", () => {
+                    elements.backgroundStyle.value = item.style;
+                    elements.backgroundImage.value = item.id || "";
+                    updateGallerySelection();
+                    const theme = getTheme(elements.themeSelect.value);
+                    if (theme) updatePreview(theme.colors);
+                });
+                return tile;
             });
-            elements.backgroundImage.replaceChildren(placeholder, ...options);
-            elements.backgroundImage.value = selectedId;
-            elements.backgroundStyle.querySelector(
-                'option[value="custom_image"]'
-            ).disabled = !settingsData.custom_backgrounds.some(item => ["jpg", "png"].includes(item.extension));
-            elements.backgroundStyle.querySelector(
-                'option[value="custom_video"]'
-            ).disabled = !settingsData.custom_backgrounds.some(item => ["mp4", "webm"].includes(item.extension));
-            elements.deleteBackground.disabled = !elements.backgroundImage.value;
+            elements.wallpaperGallery.replaceChildren(...tiles);
+            elements.wallpaperEmpty.hidden = visible.length > 0;
+            updateGallerySelection();
         }
 
         function getColorInputs() {
@@ -770,7 +928,8 @@
             const values = { ...settingsData, ...pending };
             renderThemeOptions(values.theme_id);
             elements.backgroundStyle.value = values.background_style;
-            renderBackgroundImages(values.background_image_id);
+            elements.backgroundImage.value = values.background_image_id;
+            renderWallpaperGallery();
             elements.albumColorText.checked = values.album_color_text;
             elements.showAirplayBadge.checked = values.show_airplay_badge;
             elements.disableAnimatedArtwork.checked =
@@ -827,42 +986,15 @@
                 );
         });
 
-        elements.backgroundStyle.addEventListener("change", () => {
-            const style = elements.backgroundStyle.value;
-            if (["custom_image", "custom_video"].includes(style)) {
-                const isVideo = item => ["mp4", "webm"].includes(item.extension);
-                const selected = settingsData.custom_backgrounds.find(
-                    item => item.id === elements.backgroundImage.value
-                );
-                if (!selected || isVideo(selected) !== (style === "custom_video")) {
-                    elements.backgroundImage.value = settingsData.custom_backgrounds.find(
-                        item => isVideo(item) === (style === "custom_video")
-                    )?.id || "";
+        for (const filter of wallpaperFilters) {
+            filter.addEventListener("click", () => {
+                wallpaperFilter = filter.dataset.filter;
+                for (const button of wallpaperFilters) {
+                    button.setAttribute("aria-pressed", String(button === filter));
                 }
-                elements.deleteBackground.disabled = !elements.backgroundImage.value;
-            }
-            const selectedTheme = getTheme(elements.themeSelect.value);
-            if (selectedTheme) {
-                updatePreview(selectedTheme.colors);
-            }
-        });
-
-        elements.backgroundImage.addEventListener("change", () => {
-            if (elements.backgroundImage.value) {
-                const background = settingsData.custom_backgrounds.find(
-                    item => item.id === elements.backgroundImage.value
-                );
-                elements.backgroundStyle.value = ["mp4", "webm"].includes(background.extension)
-                    ? "custom_video" : "custom_image";
-            } else if (["custom_image", "custom_video"].includes(elements.backgroundStyle.value)) {
-                elements.backgroundStyle.value = "album_glow";
-            }
-            elements.deleteBackground.disabled = !elements.backgroundImage.value;
-            const selectedTheme = getTheme(elements.themeSelect.value);
-            if (selectedTheme) {
-                updatePreview(selectedTheme.colors);
-            }
-        });
+                renderWallpaperGallery();
+            });
+        }
 
         elements.colorFields.addEventListener("input", () => {
             updatePreview(getColorInputs());
@@ -929,7 +1061,7 @@
             setStatus("Uploading background…");
             try {
                 const newSettings = await requestJson(
-                    `/api/settings/backgrounds?filename=${encodeURIComponent(file.name)}`,
+                    `/api/settings/backgrounds?select=false&filename=${encodeURIComponent(file.name)}`,
                     {
                         method: "POST",
                         headers: {
@@ -939,13 +1071,22 @@
                     }
                 );
                 const pending = capturePreferences();
-                delete pending.background_style;
-                delete pending.background_image_id;
+                const uploaded = newSettings.custom_backgrounds.find(
+                    item => item.id === newSettings.uploaded_background_id
+                );
+                if (!uploaded) throw new Error("Uploaded background was not returned by the server.");
+                pending.background_style = ["mp4", "webm"].includes(uploaded.extension)
+                    ? "custom_video" : "custom_image";
+                pending.background_image_id = uploaded.id;
                 settingsData = newSettings;
                 builtInThemes = settingsData.built_in_themes;
                 elements.backgroundFile.value = "";
+                wallpaperFilter = "uploaded";
+                for (const button of wallpaperFilters) {
+                    button.setAttribute("aria-pressed", String(button.dataset.filter === wallpaperFilter));
+                }
                 renderSettings(pending);
-                setStatus("Background uploaded and selected.", "success");
+                setStatus("Background uploaded and selected. Save changes to apply it.", "success");
             } catch (error) {
                 setStatus(`Could not upload background: ${error.message}`, "error");
                 console.error("Background upload failed:", error);
@@ -959,6 +1100,13 @@
             if (!backgroundId) {
                 return;
             }
+            const background = settingsData.custom_backgrounds.find(item => item.id === backgroundId);
+            const active = settingsData.background_image_id === backgroundId &&
+                ["custom_image", "custom_video"].includes(settingsData.background_style);
+            const warning = active
+                ? " This is the active wallpaper; deleting it immediately changes the dashboard to album-art glow."
+                : "";
+            if (!window.confirm(`Delete "${background.name}"?${warning}`)) return;
 
             elements.deleteBackground.disabled = true;
             setStatus("Deleting background…");
@@ -968,8 +1116,8 @@
                     { method: "DELETE" }
                 );
                 const pending = capturePreferences();
-                delete pending.background_style;
-                delete pending.background_image_id;
+                pending.background_style = newSettings.background_style;
+                pending.background_image_id = newSettings.background_image_id;
                 settingsData = newSettings;
                 builtInThemes = settingsData.built_in_themes;
                 renderSettings(pending);

@@ -32,7 +32,9 @@ After setting up the project and its Python environment above, install a shortcu
 ./deploy/linux/install-desktop-shortcut.sh
 ```
 
-This adds **Music Dashboard** to the Applications menu and the Desktop. Selecting it starts the dashboard as a user service and opens it in your browser. The service listens on port 8000 on all network interfaces; use it only on a trusted LAN. To stop it, run `systemctl --user stop music-dashboard.service`.
+This adds **Music Dashboard** and **Stop Music Dashboard** to the Applications menu and the Desktop. Run the installer from a terminal; it uses `sudo` to add a narrowly scoped PolicyKit rule allowing your account to start or stop only `shairport-sync.service`, and disables Shairport Sync's boot-time start. Selecting **Music Dashboard** starts Shairport Sync and the dashboard, then opens the dashboard in your browser. Selecting **Stop Music Dashboard** stops both services. Neither service is configured to start automatically at login or boot.
+
+The dashboard service listens on port 8000 on all network interfaces; use it only on a trusted LAN.
 
 The files in `deploy/systemd/` provide the optional port-80 socket proxy. Review and adjust the service user and paths for the target computer before installing them. The dashboard itself listens on port 8000.
 

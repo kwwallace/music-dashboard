@@ -1,0 +1,11 @@
+[Unit]
+Description=LAN HTTP entry point for Music Dashboard
+After=network.target
+
+[Socket]
+ListenStream=0.0.0.0:80
+NoDelay=true
+Service=music-dashboard-http.service
+
+[Install]
+WantedBy=sockets.target

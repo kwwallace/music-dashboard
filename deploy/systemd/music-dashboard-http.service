@@ -1,0 +1,13 @@
+[Unit]
+Description=Forward HTTP traffic to Music Dashboard
+After=music-dashboard.service
+Requires=music-dashboard.service
+
+[Service]
+Type=simple
+User=kyle
+Group=kyle
+ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:8000
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict

@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101014">
+    <title>Music Dashboard</title>
+
+    <style>
+        @property --artwork-glow-primary {
+            syntax: "<color>";
+            inherits: true;
+            initial-value: rgba(16, 16, 20, 0);
+        }
+
+        @property --artwork-glow-secondary {
+            syntax: "<color>";
+            inherits: true;
+            initial-value: rgba(16, 16, 20, 0);
+        }
+
+        :root {
+            --theme-background: #101014;
+            --theme-foreground: #f5f5f7;
+            --theme-secondary: #d0d0d8;
+            --theme-muted: #858591;
+            --theme-accent: #ffdf79;
+            --theme-surface: #24242c;
+            --theme-surface-alt: #35353e;
+            --album-primary-color: var(--theme-foreground);
+            --track-text-color: var(--theme-foreground);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            position: relative;
+            isolation: isolate;
+            background: var(--theme-background);
+            color: var(--theme-foreground);
+            font-family: Arial, Helvetica, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+        }
+
+        body.use-album-color-text {
+            --track-text-color: var(--album-primary-color);
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: -8%;
+            z-index: -1;
+            pointer-events: none;
+            background-image: var(
+                --dashboard-background-image,
+                radial-gradient(
+                    ellipse at 28% 35%,
+                    var(--artwork-glow-primary) 0%,
+                    transparent 58%
+                ),
+                radial-gradient(
+                    ellipse at 74% 66%,
+                    var(--artwork-glow-secondary) 0%,
+                    transparent 56%
+                )
+            );
+            background-size: cover;
+            background-position: center;
+            filter: var(--dashboard-background-filter, none);
+        }
+
+        .player {
+            width: 100%;
+            max-width: 1600px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            align-items: center;
+            position: relative;
+        }
+
+        .screen {
+            grid-area: 1 / 1;
+            min-width: 0;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(14px);
+            transition:
+                opacity 450ms ease,
+                transform 450ms ease,
+                visibility 0s linear 450ms;
+        }
+
+        .screen.is-active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: none;
+            transition-delay: 0s;
+        }
+
+        .now-playing-screen {
+            display: grid;
+            grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+            align-items: center;
+            gap: clamp(36px, 4vw, 72px);
+        }
+
+        .artwork-container {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 24px;
+            overflow: hidden;
+            display: grid;
+            background: var(--theme-surface);
+            box-shadow: 0 20px 70px rgba(0, 0, 0, 0.45);
+        }
+
+        .artwork-container .artwork-layer,
+        .lyrics-artwork-container .artwork-layer {
+            grid-area: 1 / 1;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            opacity: 0;
+            transition: opacity 450ms ease;
+        }
+
+        .artwork-container .artwork-layer.is-visible,
+        .lyrics-artwork-container .artwork-layer.is-visible {
+            opacity: 1;
+        }
+
+        .placeholder {
+            grid-area: 1 / 1;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 140px;
+            color: var(--theme-muted);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .artwork-container .artwork-layer,
+            .lyrics-artwork-container .artwork-layer {
+                transition-duration: 0.01ms;
+            }
+
+            .screen,
+            .lyrics-line {
+                transition-duration: 0.01ms;
+            }
+        }
+
+        .details {
+            min-width: 0;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--theme-secondary);
+            font-size: 15px;
+            letter-spacing: 2.2px;
+            text-transform: uppercase;
+            margin-bottom: 34px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--theme-muted);
+        }
+
+        .status.playing .status-dot {
+            background: #48d597;
+            box-shadow: 0 0 12px rgba(72, 213, 151, 0.5);
+        }
+
+        h1 {
+            font-size: clamp(40px, 4.5vw, 72px);
+            line-height: 1.05;
+            margin: 0 0 20px;
+            color: var(--track-text-color);
+            overflow-wrap: break-word;
+            word-break: normal;
+            hyphens: auto;
+        }
+
+        .artist {
+            font-size: 30px;
+            color: var(--track-text-color);
+            margin-bottom: 12px;
+            overflow-wrap: break-word;
+        }
+
+        .album {
+            font-size: 21px;
+            color: var(--theme-muted);
+            margin-bottom: 8px;
+            overflow-wrap: break-word;
+        }
+
+        .track-metadata {
+            font-size: 18px;
+            color: var(--theme-muted);
+            margin-bottom: 16px;
+            overflow-wrap: break-word;
+        }
+
+        .audio-quality {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid rgba(190, 190, 200, 0.25);
+            border-radius: 999px;
+            padding: 7px 12px;
+            margin-bottom: 48px;
+            background: rgba(190, 190, 200, 0.08);
+            color: var(--theme-secondary);
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.4px;
+        }
+
+        .audio-quality[hidden] {
+            display: none;
+        }
+
+        .progress-container {
+            width: 100%;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 5px;
+            background: var(--theme-surface-alt);
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--theme-foreground);
+            border-radius: 5px;
+            transition: width 0.5s linear;
+        }
+
+        .time {
+            display: flex;
+            justify-content: space-between;
+            color: var(--theme-muted);
+            font-size: 16px;
+            margin-top: 14px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .now-playing-lyrics {
+            min-width: 0;
+            margin-top: 24px;
+        }
+
+        .now-playing-lyrics .lyrics-heading {
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+
+        .now-playing-lyrics-status {
+            min-height: 0;
+            color: var(--theme-muted);
+            font-size: 14px;
+            margin-bottom: 6px;
+        }
+
+        .now-playing-lyrics-list {
+            max-height: 180px;
+            overflow-y: auto;
+            scrollbar-width: none;
+            scroll-behavior: smooth;
+        }
+
+        .now-playing-lyrics-list::-webkit-scrollbar {
+            display: none;
+        }
+
+        .now-playing-lyric {
+            padding: 4px 0;
+            color: var(--theme-muted);
+            font-size: clamp(16px, 1.35vw, 22px);
+            line-height: 1.35;
+            opacity: 0.62;
+            transition: color 250ms ease, opacity 250ms ease;
+        }
+
+        .now-playing-lyric.active {
+            color: var(--track-text-color);
+            font-weight: 600;
+            opacity: 1;
+        }
+
+        .lyrics-screen {
+            min-height: min(72vh, 780px);
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+            align-items: center;
+            gap: clamp(28px, 4vw, 64px);
+            padding: 24px 0;
+        }
+
+        .lyrics-sidebar {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: clamp(16px, 2.4vh, 24px);
+        }
+
+        .lyrics-artwork-container {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 18px;
+            overflow: hidden;
+            display: grid;
+            background: var(--theme-surface);
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+        }
+
+        .lyrics-artwork {
+            grid-area: 1 / 1;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .lyrics-artwork[hidden] {
+            display: none;
+        }
+
+        .lyrics-artwork-container .placeholder {
+            font-size: 64px;
+        }
+
+        .lyrics-progress-container {
+            width: 100%;
+        }
+
+        .lyrics-progress-container .progress-track {
+            height: 5px;
+        }
+
+        .lyrics-progress-container .time {
+            font-size: 14px;
+            margin-top: 8px;
+        }
+
+        .lyrics-track {
+            max-width: 100%;
+        }
+
+        .lyrics-title {
+            font-size: clamp(22px, 2vw, 32px);
+            line-height: 1.15;
+            margin: 0 0 10px;
+            color: var(--track-text-color);
+            overflow-wrap: break-word;
+        }
+
+        .lyrics-artist {
+            color: var(--track-text-color);
+            font-size: clamp(18px, 1.6vw, 24px);
+            overflow-wrap: break-word;
+        }
+
+        .lyrics-album {
+            color: var(--theme-muted);
+            font-size: 17px;
+            margin-top: 8px;
+            overflow-wrap: break-word;
+        }
+
+        .lyrics-track-metadata {
+            color: var(--theme-muted);
+            font-size: 14px;
+            margin-top: 10px;
+            overflow-wrap: break-word;
+        }
+
+        .lyrics-audio-quality {
+            margin: 12px 0 0;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+
+        .lyrics-content {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .lyrics-heading {
+            color: var(--theme-muted);
+            font-size: 15px;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+
+        .lyrics-status {
+            min-height: 28px;
+            color: var(--theme-muted);
+            font-size: 18px;
+            margin-bottom: 12px;
+        }
+
+        .lyrics-list {
+            width: 100%;
+            height: min(58vh, 620px);
+            overflow-y: auto;
+            scrollbar-width: none;
+            scroll-behavior: smooth;
+        }
+
+        .lyrics-list::-webkit-scrollbar {
+            display: none;
+        }
+
+        .lyrics-line {
+            padding: 8px 12px;
+            color: var(--theme-muted);
+            font-size: clamp(24px, 2.6vw, 38px);
+            line-height: 1.4;
+            opacity: 0.62;
+            transition: color 250ms ease, opacity 250ms ease, transform 250ms ease;
+        }
+
+        .lyrics-line.active {
+            color: var(--track-text-color);
+            font-weight: 600;
+            opacity: 1;
+            transform: scale(1.025);
+        }
+
+        .dashboard-footer {
+            position: fixed;
+            left: 40px;
+            right: 40px;
+            bottom: 28px;
+            z-index: 2;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: baseline;
+        }
+
+        .dashboard-footer .status {
+            justify-self: start;
+            margin-bottom: 0;
+        }
+
+        .footer-brand {
+            color: var(--theme-muted);
+            font-size: 14px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            text-align: center;
+        }
+
+        .clock {
+            display: flex;
+            justify-self: end;
+            align-items: center;
+            gap: 12px;
+            color: var(--theme-muted);
+            letter-spacing: 0;
+            text-transform: none;
+            white-space: nowrap;
+        }
+
+        .clock-icon {
+            width: 30px;
+            height: 30px;
+            flex: none;
+            color: var(--theme-accent);
+        }
+
+        .clock-icon[data-period="dawn"] {
+            color: var(--theme-accent);
+        }
+
+        .clock-icon[data-period="evening"] {
+            color: var(--theme-accent);
+        }
+
+        .clock-icon[data-period="night"] {
+            color: var(--theme-accent);
+        }
+
+        .clock-icon [data-period] {
+            display: none;
+        }
+
+        .clock-icon[data-period="dawn"] [data-period="dawn"],
+        .clock-icon[data-period="day"] [data-period="day"],
+        .clock-icon[data-period="evening"] [data-period="evening"],
+        .clock-icon[data-period="night"] [data-period="night"] {
+            display: inline;
+        }
+
+        .clock time {
+            color: var(--theme-foreground);
+            font-size: 28px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .clock-date {
+            font-size: 15px;
+        }
+
+        @media (max-width: 700px) {
+            body {
+                padding: 24px;
+            }
+
+            .player {
+                max-width: 480px;
+                grid-template-columns: 1fr;
+            }
+
+            .now-playing-screen {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 35px;
+            }
+
+            .lyrics-screen {
+                min-height: 0;
+                grid-template-columns: minmax(0, 1fr);
+                align-items: start;
+                gap: 24px;
+                padding: 12px 0;
+            }
+
+            .lyrics-sidebar {
+                display: grid;
+                grid-template-columns: minmax(0, 140px) minmax(0, 1fr);
+                align-items: center;
+                gap: 16px;
+            }
+
+            .lyrics-artwork-container {
+                max-width: 140px;
+            }
+
+            .lyrics-progress-container {
+                grid-column: 1 / -1;
+            }
+
+            .lyrics-list {
+                height: min(42vh, 420px);
+            }
+
+            .now-playing-lyrics {
+                margin-top: 18px;
+            }
+
+            .now-playing-lyrics-list {
+                max-height: 140px;
+            }
+
+            .status {
+                margin-bottom: 18px;
+            }
+
+            .album {
+                margin-bottom: 8px;
+            }
+
+            .track-metadata {
+                margin-bottom: 12px;
+            }
+
+            .audio-quality {
+                margin-bottom: 30px;
+            }
+
+            .dashboard-footer {
+                position: static;
+                width: 100%;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                gap: 12px 20px;
+                margin-top: 30px;
+            }
+
+            .footer-brand {
+                order: 3;
+                width: 100%;
+                text-align: center;
+            }
+
+            .clock {
+                gap: 8px;
+            }
+
+            .clock-icon {
+                width: 26px;
+                height: 26px;
+            }
+
+            .clock time {
+                font-size: 22px;
+            }
+
+            .clock-date {
+                font-size: 13px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="player">
+        <section id="now-playing-screen"
+                 class="screen now-playing-screen is-active"
+                 aria-label="Now Playing" aria-hidden="false">
+            <div id="artwork-container" class="artwork-container">
+                <img id="artwork" class="artwork-layer is-visible"
+                     src="/artwork" alt="Album artwork">
+                <img id="artwork-next" class="artwork-layer"
+                     alt="" aria-hidden="true">
+                <video id="animated-artwork" class="artwork-layer"
+                       muted autoplay loop playsinline
+                       preload="auto"></video>
+
+                <div id="placeholder" class="placeholder" style="display:none;">
+                    ♪
+                </div>
+            </div>
+
+            <section class="details">
+                <h1 id="title">Loading...</h1>
+                <div id="artist" class="artist"> </div>
+                <div id="album" class="album"> </div>
+                <div id="track-metadata" class="track-metadata" hidden></div>
+                <div id="audio-quality" class="audio-quality" hidden></div>
+
+                <div class="progress-container">
+                    <div class="progress-track">
+                        <div id="progress" class="progress-fill"></div>
+                    </div>
+
+                    <div class="time">
+                        <span id="elapsed">0:00</span>
+                        <span id="duration" aria-label="Time remaining">0:00</span>
+                    </div>
+                </div>
+
+                <section class="now-playing-lyrics" aria-label="Current lyrics">
+                    <div class="lyrics-heading">Lyrics</div>
+                    <div id="now-playing-lyrics-status"
+                         class="now-playing-lyrics-status" aria-live="polite">
+                        Play a track to see lyrics.
+                    </div>
+                    <div id="now-playing-lyrics-list"
+                         class="now-playing-lyrics-list"></div>
+                </section>
+            </section>
+        </section>
+
+        <section id="lyrics-screen" class="screen lyrics-screen"
+                 aria-label="Lyrics" aria-hidden="true">
+            <aside class="lyrics-sidebar" aria-label="Album and track information">
+                <div id="lyrics-artwork-container" class="lyrics-artwork-container">
+                    <img id="lyrics-artwork" class="lyrics-artwork"
+                         src="/artwork" alt="Album artwork" hidden>
+                    <div id="lyrics-artwork-placeholder" class="placeholder">
+                        ♪
+                    </div>
+                </div>
+                <div class="lyrics-track">
+                    <h2 id="lyrics-title" class="lyrics-title"></h2>
+                    <div id="lyrics-artist" class="lyrics-artist"></div>
+                    <div id="lyrics-album" class="lyrics-album"></div>
+                    <div id="lyrics-track-metadata" class="lyrics-track-metadata" hidden></div>
+                    <div id="lyrics-audio-quality"
+                         class="audio-quality lyrics-audio-quality" hidden></div>
+                </div>
+                <div class="progress-container lyrics-progress-container">
+                    <div class="progress-track">
+                        <div id="lyrics-progress" class="progress-fill"></div>
+                    </div>
+                    <div class="time">
+                        <span id="lyrics-elapsed">0:00</span>
+                        <span id="lyrics-duration" aria-label="Time remaining">0:00</span>
+                    </div>
+                </div>
+            </aside>
+            <div class="lyrics-content">
+                <div class="lyrics-heading">Lyrics</div>
+                <div id="lyrics-status" class="lyrics-status" aria-live="polite">
+                    Play a track to see lyrics.
+                </div>
+                <div id="lyrics-list" class="lyrics-list"></div>
+            </div>
+        </section>
+
+        <footer class="dashboard-footer">
+            <div id="status" class="status">
+                <span class="status-dot"></span>
+                <span id="status-text">Connecting</span>
+            </div>
+            <div class="footer-brand">Kyle Room Speakers</div>
+            <div class="clock" aria-label="Local time and date">
+                <svg id="clock-period-icon" class="clock-icon" viewBox="0 0 24 24"
+                     fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                    <g data-period="dawn">
+                        <path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 2v3M5.6 7.6l2.1 2.1M18.4 7.6l-2.1 2.1"/>
+                    </g>
+                    <g data-period="day">
+                        <circle cx="12" cy="12" r="4"/>
+                        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+                    </g>
+                    <g data-period="evening">
+                        <path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 3v3M5.6 8.6l2.1 2.1M18.4 8.6l-2.1-2.1"/>
+                    </g>
+                    <g data-period="night">
+                        <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5a8.5 8.5 0 1 0 12 12z"/>
+                    </g>
+                </svg>
+                <time id="clock-time"></time>
+                <span id="clock-date" class="clock-date"></span>
+            </div>
+        </footer>
+    </main>
+
+    <script>
+        const elements = {
+            body: document.body,
+            artworkContainer: document.getElementById("artwork-container"),
+            lyricsArtworkContainer: document.getElementById("lyrics-artwork-container"),
+            artwork: document.getElementById("artwork"),
+            artworkNext: document.getElementById("artwork-next"),
+            animatedArtwork: document.getElementById("animated-artwork"),
+            placeholder: document.getElementById("placeholder"),
+            status: document.getElementById("status"),
+            statusText: document.getElementById("status-text"),
+            nowPlayingScreen: document.getElementById("now-playing-screen"),
+            lyricsScreen: document.getElementById("lyrics-screen"),
+            nowPlayingLyricsStatus: document.getElementById("now-playing-lyrics-status"),
+            nowPlayingLyricsList: document.getElementById("now-playing-lyrics-list"),
+            title: document.getElementById("title"),
+            artist: document.getElementById("artist"),
+            album: document.getElementById("album"),
+            lyricsTitle: document.getElementById("lyrics-title"),
+            lyricsArtist: document.getElementById("lyrics-artist"),
+            lyricsAlbum: document.getElementById("lyrics-album"),
+            lyricsArtwork: document.getElementById("lyrics-artwork"),
+            lyricsArtworkPlaceholder: document.getElementById("lyrics-artwork-placeholder"),
+            trackMetadata: document.getElementById("track-metadata"),
+            lyricsTrackMetadata: document.getElementById("lyrics-track-metadata"),
+            audioQuality: document.getElementById("audio-quality"),
+            lyricsAudioQuality: document.getElementById("lyrics-audio-quality"),
+            progress: document.getElementById("progress"),
+            elapsed: document.getElementById("elapsed"),
+            duration: document.getElementById("duration"),
+            lyricsProgress: document.getElementById("lyrics-progress"),
+            lyricsElapsed: document.getElementById("lyrics-elapsed"),
+            lyricsDuration: document.getElementById("lyrics-duration"),
+            clockTime: document.getElementById("clock-time"),
+            clockDate: document.getElementById("clock-date"),
+            clockPeriodIcon: document.getElementById("clock-period-icon"),
+            lyricsStatus: document.getElementById("lyrics-status"),
+            lyricsList: document.getElementById("lyrics-list")
+        };
+        const lyricListTargets = [
+            {
+                element: elements.nowPlayingLyricsList,
+                className: "now-playing-lyric"
+            },
+            {
+                element: elements.lyricsList,
+                className: "lyrics-line"
+            }
+        ];
+
+        let lastArtworkVersion = null;
+        let lastLyricsArtworkVersion = null;
+        let lastAnimatedArtworkVersion = null;
+        let lastLyricsVersion = null;
+        let activeArtwork = elements.artwork;
+        let artworkRequestToken = 0;
+        let lyricsRequestToken = 0;
+        let staticArtworkAvailable = false;
+        let staticArtworkFailed = false;
+        let animatedArtworkAvailable = false;
+        let lyricsArtworkAvailable = false;
+        let videoClearTimer = null;
+        let lyricEntries = [];
+        let lyricNodes = lyricListTargets.map(() => []);
+        let lyricsAreSynced = false;
+        let syncedLyricsAvailable = false;
+        let activeLyricIndex = -1;
+        let currentPlaybackPosition = 0;
+        let currentTrackKey = null;
+        let currentTrackStartedAt = 0;
+        let lyricsSwitchTimer = null;
+        let dashboardIsPlaying = false;
+        let dashboardSettings = null;
+        let dashboardSettingsFingerprint = "";
+        let dashboardSettingsLoadFailed = false;
+        let albumPrimaryColor = null;
+        const artworkLayers = [elements.artwork, elements.artworkNext];
+        const artworkTransitionMs = 450;
+        let lyricPositionOffsetSeconds = -1.32;
+        let nowPlayingHoldMs = 15_000;
+        const artworkSampleCanvas = document.createElement("canvas");
+        artworkSampleCanvas.width = 24;
+        artworkSampleCanvas.height = 24;
+        const artworkSampleContext = artworkSampleCanvas.getContext(
+            "2d",
+            { willReadFrequently: true }
+        );
+        const clockTimeFormatter = new Intl.DateTimeFormat(undefined, {
+            hour: "numeric",
+            minute: "2-digit"
+        });
+        const clockDateFormatter = new Intl.DateTimeFormat(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric"
+        });
+        const audioSampleRateFormatter = new Intl.NumberFormat(undefined, {
+            maximumFractionDigits: 1
+        });
+
+        function updateClock() {
+            const now = new Date();
+            const hour = now.getHours();
+            let period = "night";
+            if (hour >= 5 && hour < 7) {
+                period = "dawn";
+            } else if (hour >= 7 && hour < 17) {
+                period = "day";
+            } else if (hour >= 17 && hour < 20) {
+                period = "evening";
+            }
+
+            elements.clockTime.textContent = clockTimeFormatter.format(now);
+            elements.clockTime.dateTime = now.toISOString();
+            elements.clockDate.textContent = clockDateFormatter.format(now);
+            elements.clockPeriodIcon.dataset.period = period;
+        }
+
+        function parseHexColor(hex) {
+            const match = /^#([0-9a-f]{6})$/i.exec(hex);
+            if (!match) {
+                return null;
+            }
+            return {
+                red: Number.parseInt(match[1].slice(0, 2), 16),
+                green: Number.parseInt(match[1].slice(2, 4), 16),
+                blue: Number.parseInt(match[1].slice(4, 6), 16)
+            };
+        }
+
+        function colorToHex(color) {
+            return `#${[color.red, color.green, color.blue]
+                .map(channel => Math.round(channel).toString(16).padStart(2, "0"))
+                .join("")}`;
+        }
+
+        function relativeLuminance(color) {
+            const channel = value => {
+                const normalized = value / 255;
+                return normalized <= 0.04045
+                    ? normalized / 12.92
+                    : ((normalized + 0.055) / 1.055) ** 2.4;
+            };
+            return (
+                0.2126 * channel(color.red)
+                + 0.7152 * channel(color.green)
+                + 0.0722 * channel(color.blue)
+            );
+        }
+
+        function contrastRatio(first, second) {
+            const firstLuminance = relativeLuminance(first);
+            const secondLuminance = relativeLuminance(second);
+            const lighter = Math.max(firstLuminance, secondLuminance);
+            const darker = Math.min(firstLuminance, secondLuminance);
+            return (lighter + 0.05) / (darker + 0.05);
+        }
+
+        function getAccessibleAlbumTextColor(primaryHex, backgroundHex, foregroundHex) {
+            const primary = parseHexColor(primaryHex);
+            const background = parseHexColor(backgroundHex);
+            const foreground = parseHexColor(foregroundHex);
+            if (!primary || !background || !foreground) {
+                return foregroundHex;
+            }
+            if (contrastRatio(primary, background) >= 4.5) {
+                return primaryHex;
+            }
+
+            const black = { red: 0, green: 0, blue: 0 };
+            const white = { red: 255, green: 255, blue: 255 };
+            const base = contrastRatio(black, background) > contrastRatio(white, background)
+                ? black
+                : white;
+            if (contrastRatio(foreground, background) < 4.5) {
+                return colorToHex(base);
+            }
+
+            let accessibleColor = foreground;
+            for (let blend = 1; blend >= 0; blend -= 0.02) {
+                const candidate = {
+                    red: primary.red * (1 - blend) + base.red * blend,
+                    green: primary.green * (1 - blend) + base.green * blend,
+                    blue: primary.blue * (1 - blend) + base.blue * blend
+                };
+                if (contrastRatio(candidate, background) < 4.5) {
+                    break;
+                }
+                accessibleColor = candidate;
+            }
+            return colorToHex(accessibleColor);
+        }
+
+        function updateAlbumColorText() {
+            const enabled = Boolean(dashboardSettings?.album_color_text);
+            elements.body.classList.toggle("use-album-color-text", enabled);
+            const theme = dashboardSettings
+                ? getDashboardTheme(dashboardSettings)
+                : null;
+            if (!enabled || !dashboardSettings || !albumPrimaryColor) {
+                elements.body.style.setProperty(
+                    "--album-primary-color",
+                    theme?.colors?.foreground || "var(--theme-foreground)"
+                );
+                return;
+            }
+
+            if (!theme) {
+                return;
+            }
+            elements.body.style.setProperty(
+                "--album-primary-color",
+                getAccessibleAlbumTextColor(
+                    albumPrimaryColor,
+                    theme.colors.background,
+                    theme.colors.foreground
+                )
+            );
+        }
+
+        function getDashboardTheme(settings) {
+            const builtIn = settings.built_in_themes?.[settings.theme_id];
+            if (builtIn) {
+                return builtIn;
+            }
+            return settings.custom_themes?.find(
+                theme => theme.id === settings.theme_id
+            );
+        }
+
+        function applyDashboardBackground(settings, theme) {
+            const background = theme.colors.background;
+            const rgb = parseHexColor(background);
+            const overlay = rgb
+                ? `rgba(${rgb.red}, ${rgb.green}, ${rgb.blue}, 0.78)`
+                : background;
+            let image = "none";
+            let filter = "none";
+
+            switch (settings.background_style) {
+                case "solid":
+                    break;
+                case "gradient":
+                    image = `linear-gradient(135deg, ${background}, ${theme.colors.surface})`;
+                    break;
+                case "album_glow":
+                    image = `
+                        radial-gradient(
+                            ellipse at 28% 35%,
+                            var(--artwork-glow-primary) 0%,
+                            transparent 58%
+                        ),
+                        radial-gradient(
+                            ellipse at 74% 66%,
+                            var(--artwork-glow-secondary) 0%,
+                            transparent 56%
+                        )`;
+                    break;
+                case "blurred_art":
+                    image = staticArtworkAvailable
+                        ? `linear-gradient(${overlay}, ${overlay}), url("/artwork?v=${lastArtworkVersion}")`
+                        : `linear-gradient(${overlay}, ${overlay})`;
+                    filter = "blur(30px)";
+                    break;
+                case "custom_image": {
+                    const selectedImage = settings.custom_backgrounds?.find(
+                        item => item.id === settings.background_image_id
+                    );
+                    if (!selectedImage) {
+                        throw new Error("The selected custom background does not exist.");
+                    }
+                    image = `linear-gradient(${overlay}, ${overlay}), url("/backgrounds/${encodeURIComponent(selectedImage.id)}")`;
+                    break;
+                }
+                default:
+                    throw new Error("The selected dashboard background is not supported.");
+            }
+
+            elements.body.style.setProperty("--dashboard-background-image", image);
+            elements.body.style.setProperty("--dashboard-background-filter", filter);
+        }
+
+        function applyDashboardSettings(settings) {
+            const fingerprint = JSON.stringify(settings);
+            if (fingerprint === dashboardSettingsFingerprint) {
+                return;
+            }
+
+            const theme = getDashboardTheme(settings);
+            if (!theme) {
+                throw new Error("The selected dashboard theme does not exist.");
+            }
+
+            const cssProperties = {
+                background: "--theme-background",
+                foreground: "--theme-foreground",
+                secondary: "--theme-secondary",
+                muted: "--theme-muted",
+                accent: "--theme-accent",
+                surface: "--theme-surface",
+                surface_alt: "--theme-surface-alt"
+            };
+            for (const [key, property] of Object.entries(cssProperties)) {
+                elements.body.style.setProperty(property, theme.colors[key]);
+            }
+            document.querySelector('meta[name="theme-color"]')
+                ?.setAttribute("content", theme.colors.background);
+
+            dashboardSettings = settings;
+            dashboardSettingsFingerprint = fingerprint;
+            applyDashboardBackground(settings, theme);
+            if (settings.disable_animated_artwork) {
+                updateAnimatedArtwork(false, lastAnimatedArtworkVersion);
+            }
+            lyricPositionOffsetSeconds = -Number(settings.lyric_delay_seconds);
+            nowPlayingHoldMs = Number(settings.lyrics_auto_switch_seconds) * 1000;
+            updateAlbumColorText();
+            updateLyricsPosition(currentPlaybackPosition);
+            clearLyricsSwitchTimer();
+            scheduleLyricsView();
+        }
+
+        function updateArtworkBackground(image) {
+            if (!artworkSampleContext) {
+                console.error("Could not sample album artwork: canvas is unavailable.");
+                return;
+            }
+
+            artworkSampleContext.drawImage(
+                image,
+                0,
+                0,
+                artworkSampleCanvas.width,
+                artworkSampleCanvas.height
+            );
+
+            const pixels = artworkSampleContext.getImageData(
+                0,
+                0,
+                artworkSampleCanvas.width,
+                artworkSampleCanvas.height
+            ).data;
+            const colorBuckets = new Map();
+
+            for (let index = 0; index < pixels.length; index += 4) {
+                const alpha = pixels[index + 3] / 255;
+                if (alpha === 0) {
+                    continue;
+                }
+
+                const red = pixels[index];
+                const green = pixels[index + 1];
+                const blue = pixels[index + 2];
+                const key = ((red >> 5) << 6) | ((green >> 5) << 3) | (blue >> 5);
+                const bucket = colorBuckets.get(key) ?? {
+                    count: 0,
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                };
+
+                bucket.count += alpha;
+                bucket.red += red * alpha;
+                bucket.green += green * alpha;
+                bucket.blue += blue * alpha;
+                colorBuckets.set(key, bucket);
+            }
+
+            const buckets = [...colorBuckets.values()].sort(
+                (left, right) => right.count - left.count
+            );
+            if (buckets.length === 0) {
+                albumPrimaryColor = null;
+                updateAlbumColorText();
+                clearArtworkBackground();
+                return;
+            }
+
+            const getColor = bucket => ({
+                red: Math.round(bucket.red / bucket.count),
+                green: Math.round(bucket.green / bucket.count),
+                blue: Math.round(bucket.blue / bucket.count),
+            });
+            const primary = getColor(buckets[0]);
+            albumPrimaryColor = colorToHex(primary);
+            updateAlbumColorText();
+            const secondaryBucket = buckets.find(bucket => {
+                const color = getColor(bucket);
+                const distance = Math.hypot(
+                    color.red - primary.red,
+                    color.green - primary.green,
+                    color.blue - primary.blue
+                );
+                return distance >= 64;
+            }) ?? buckets[1] ?? buckets[0];
+            const secondary = getColor(secondaryBucket);
+
+            elements.body.style.setProperty(
+                "--artwork-glow-primary",
+                `rgba(${primary.red}, ${primary.green}, ${primary.blue}, 0.6)`
+            );
+            elements.body.style.setProperty(
+                "--artwork-glow-secondary",
+                `rgba(${secondary.red}, ${secondary.green}, ${secondary.blue}, 0.45)`
+            );
+            if (dashboardSettings) {
+                const theme = getDashboardTheme(dashboardSettings);
+                if (theme) {
+                    applyDashboardBackground(dashboardSettings, theme);
+                }
+            }
+        }
+
+        function clearArtworkBackground() {
+            albumPrimaryColor = null;
+            updateAlbumColorText();
+            elements.body.style.setProperty(
+                "--artwork-glow-primary",
+                "rgba(16, 16, 20, 0)"
+            );
+            elements.body.style.setProperty(
+                "--artwork-glow-secondary",
+                "rgba(16, 16, 20, 0)"
+            );
+            if (dashboardSettings) {
+                const theme = getDashboardTheme(dashboardSettings);
+                if (theme) {
+                    applyDashboardBackground(dashboardSettings, theme);
+                }
+            }
+        }
+
+        function formatTime(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) {
+                seconds = 0;
+            }
+
+            const minutes = Math.floor(seconds / 60);
+            const remainingSeconds = Math.floor(seconds % 60);
+
+            return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+        }
+
+        function updateArtwork(available, version) {
+            staticArtworkAvailable = available;
+
+            if (!available) {
+                lyricsArtworkAvailable = false;
+                elements.lyricsArtwork.hidden = true;
+                elements.lyricsArtworkPlaceholder.style.display = "flex";
+                staticArtworkFailed = false;
+                artworkRequestToken += 1;
+                clearArtworkBackground();
+                artworkLayers.forEach(layer => {
+                    layer.classList.remove("is-visible");
+                });
+                elements.placeholder.style.display =
+                    elements.animatedArtwork.classList.contains("is-visible")
+                        ? "none"
+                        : "flex";
+                return;
+            }
+
+            if (version !== lastLyricsArtworkVersion || !lyricsArtworkAvailable) {
+                lastLyricsArtworkVersion = version;
+                lyricsArtworkAvailable = true;
+                elements.lyricsArtwork.src = `/artwork?v=${version}`;
+            }
+
+            if (version === lastArtworkVersion) {
+                const videoVisible =
+                    elements.animatedArtwork.classList.contains("is-visible");
+                if (
+                    !staticArtworkFailed
+                    && !videoVisible
+                    && !artworkLayers.some(layer => layer.classList.contains("is-visible"))
+                ) {
+                    activeArtwork.classList.add("is-visible");
+                }
+                elements.placeholder.style.display =
+                    videoVisible
+                    || artworkLayers.some(layer => layer.classList.contains("is-visible"))
+                        ? "none"
+                        : "flex";
+                return;
+            }
+
+            lastArtworkVersion = version;
+            staticArtworkFailed = false;
+            const previousArtwork = activeArtwork;
+            const nextArtwork = previousArtwork === elements.artwork
+                ? elements.artworkNext
+                : elements.artwork;
+            const requestToken = ++artworkRequestToken;
+
+            nextArtwork.classList.remove("is-visible");
+            nextArtwork.dataset.artworkRequestToken = String(requestToken);
+            nextArtwork.onload = () => {
+                if (
+                    requestToken !== artworkRequestToken
+                    || !staticArtworkAvailable
+                ) {
+                    return;
+                }
+
+                staticArtworkFailed = false;
+                updateArtworkBackground(nextArtwork);
+                const videoVisible =
+                    elements.animatedArtwork.classList.contains("is-visible");
+                if (!videoVisible) {
+                    nextArtwork.classList.add("is-visible");
+                    previousArtwork.classList.remove("is-visible");
+                }
+
+                activeArtwork = nextArtwork;
+                elements.placeholder.style.display = "none";
+            };
+            nextArtwork.onerror = () => {
+                if (
+                    requestToken !== artworkRequestToken
+                    || !staticArtworkAvailable
+                ) {
+                    return;
+                }
+
+                staticArtworkFailed = true;
+                clearArtworkBackground();
+                if (!elements.animatedArtwork.classList.contains("is-visible")) {
+                    artworkLayers.forEach(layer => {
+                        layer.classList.remove("is-visible");
+                    });
+                    elements.placeholder.style.display = "flex";
+                }
+            };
+            nextArtwork.src = `/artwork?v=${version}`;
+        }
+
+        function showArtworkFallback() {
+            elements.animatedArtwork.pause();
+            elements.animatedArtwork.classList.remove("is-visible");
+
+            if (videoClearTimer !== null) {
+                clearTimeout(videoClearTimer);
+            }
+            videoClearTimer = setTimeout(() => {
+                videoClearTimer = null;
+                if (!elements.animatedArtwork.classList.contains("is-visible")) {
+                    elements.animatedArtwork.removeAttribute("src");
+                    elements.animatedArtwork.load();
+                }
+            }, artworkTransitionMs);
+
+            if (staticArtworkAvailable && !staticArtworkFailed) {
+                activeArtwork.classList.add("is-visible");
+                elements.placeholder.style.display = "none";
+            } else {
+                artworkLayers.forEach(layer => {
+                    layer.classList.remove("is-visible");
+                });
+                elements.placeholder.style.display = "flex";
+            }
+        }
+
+        function updateAnimatedArtwork(available, version) {
+            const shouldDisplay = available
+                && dashboardSettings?.disable_animated_artwork !== true;
+            if (
+                version === lastAnimatedArtworkVersion
+                && shouldDisplay === animatedArtworkAvailable
+            ) {
+                return;
+            }
+
+            animatedArtworkAvailable = shouldDisplay;
+            lastAnimatedArtworkVersion = version;
+
+            if (!shouldDisplay) {
+                elements.animatedArtwork.pause();
+                elements.animatedArtwork.classList.remove("is-visible");
+                if (videoClearTimer !== null) {
+                    clearTimeout(videoClearTimer);
+                }
+                videoClearTimer = setTimeout(() => {
+                    videoClearTimer = null;
+                    if (!animatedArtworkAvailable) {
+                        elements.animatedArtwork.removeAttribute("src");
+                        elements.animatedArtwork.load();
+                    }
+                }, artworkTransitionMs);
+
+                if (staticArtworkAvailable && !staticArtworkFailed) {
+                    activeArtwork.classList.add("is-visible");
+                    elements.placeholder.style.display = "none";
+                } else {
+                    elements.placeholder.style.display = "flex";
+                }
+                return;
+            }
+
+            if (videoClearTimer !== null) {
+                clearTimeout(videoClearTimer);
+                videoClearTimer = null;
+            }
+            elements.animatedArtwork.dataset.artworkVersion = String(version);
+            elements.animatedArtwork.src = `/animated-artwork?v=${version}`;
+            elements.animatedArtwork.load();
+        }
+
+        function updateLyricsPosition(position) {
+            if (!lyricsAreSynced || lyricEntries.length === 0) {
+                return;
+            }
+
+            let low = 0;
+            let high = lyricEntries.length;
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2);
+                if (
+                    lyricEntries[middle].time
+                    <= position + lyricPositionOffsetSeconds
+                ) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+
+            const nextActiveIndex = low - 1;
+            if (nextActiveIndex === activeLyricIndex) {
+                return;
+            }
+
+            if (activeLyricIndex >= 0) {
+                lyricNodes.forEach(nodes => {
+                    nodes[activeLyricIndex]?.classList.remove("active");
+                });
+            }
+
+            activeLyricIndex = nextActiveIndex;
+            if (activeLyricIndex >= 0) {
+                lyricNodes.forEach(nodes => {
+                    nodes[activeLyricIndex]?.classList.add("active");
+                });
+                const visibleNodes = elements.lyricsScreen.classList.contains("is-active")
+                    ? lyricNodes[1]
+                    : lyricNodes[0];
+                visibleNodes[activeLyricIndex]?.scrollIntoView({
+                    block: "center",
+                    behavior: "smooth"
+                });
+            }
+        }
+
+        function setActiveView(view) {
+            const showLyrics = view === "lyrics";
+            elements.nowPlayingScreen.classList.toggle("is-active", !showLyrics);
+            elements.lyricsScreen.classList.toggle("is-active", showLyrics);
+            elements.nowPlayingScreen.setAttribute("aria-hidden", String(showLyrics));
+            elements.lyricsScreen.setAttribute("aria-hidden", String(!showLyrics));
+            (showLyrics
+                ? elements.lyricsArtworkContainer
+                : elements.artworkContainer
+            ).append(elements.animatedArtwork);
+
+            if (activeLyricIndex >= 0) {
+                requestAnimationFrame(() => {
+                    lyricNodes[showLyrics ? 1 : 0][activeLyricIndex]?.scrollIntoView({
+                        block: "center",
+                        behavior: "smooth"
+                    });
+                });
+            }
+        }
+
+        function clearLyricsSwitchTimer() {
+            if (lyricsSwitchTimer !== null) {
+                clearTimeout(lyricsSwitchTimer);
+                lyricsSwitchTimer = null;
+            }
+        }
+
+        function scheduleLyricsView() {
+            if (!dashboardIsPlaying || !syncedLyricsAvailable || !currentTrackStartedAt) {
+                return;
+            }
+
+            const delay = Math.max(
+                0,
+                currentTrackStartedAt + nowPlayingHoldMs - Date.now()
+            );
+            if (delay === 0) {
+                clearLyricsSwitchTimer();
+                setActiveView("lyrics");
+                return;
+            }
+
+            if (lyricsSwitchTimer !== null) {
+                return;
+            }
+
+            lyricsSwitchTimer = setTimeout(() => {
+                lyricsSwitchTimer = null;
+                if (dashboardIsPlaying && syncedLyricsAvailable) {
+                    setActiveView("lyrics");
+                }
+            }, delay);
+        }
+
+        function setLyricsStatus(message) {
+            elements.lyricsStatus.textContent = message;
+            elements.nowPlayingLyricsStatus.textContent = message;
+        }
+
+        function renderLyrics(data) {
+            lyricsAreSynced = Boolean(data.synced);
+            lyricEntries = Array.isArray(data.lines)
+                ? data.lines.filter(line =>
+                    typeof line?.text === "string"
+                    && line.text.trim()
+                    && (
+                        !lyricsAreSynced
+                        || (Number.isFinite(line.time) && line.time >= 0)
+                    )
+                )
+                : [];
+            syncedLyricsAvailable = lyricsAreSynced && lyricEntries.length > 0;
+            lyricNodes = lyricListTargets.map(() => []);
+            activeLyricIndex = -1;
+
+            const fragments = lyricListTargets.map(
+                () => document.createDocumentFragment()
+            );
+            lyricEntries.forEach(line => {
+                lyricListTargets.forEach((target, index) => {
+                    const node = document.createElement("div");
+                    node.className = target.className;
+                    node.textContent = line.text;
+                    fragments[index].append(node);
+                    lyricNodes[index].push(node);
+                });
+            });
+            lyricListTargets.forEach((target, index) => {
+                target.element.replaceChildren(fragments[index]);
+            });
+
+            const statusMessages = {
+                idle: "Play a track to see lyrics.",
+                loading: "Looking up lyrics…",
+                not_found: "Lyrics not found.",
+                instrumental: "Instrumental track.",
+                unavailable: "Lyrics service unavailable."
+            };
+            const statusMessage = data.status === "plain"
+                ? "Lyrics found, but not synchronized."
+                : statusMessages[data.status] ?? "Lyrics unavailable.";
+            if (data.status === "synced" && lyricEntries.length > 0) {
+                setLyricsStatus("");
+            } else {
+                setLyricsStatus(statusMessage);
+            }
+
+            updateLyricsPosition(currentPlaybackPosition);
+            if (!syncedLyricsAvailable && elements.lyricsScreen.classList.contains("is-active")) {
+                setActiveView("now-playing");
+            }
+            scheduleLyricsView();
+        }
+
+        async function refreshLyrics(version, requestToken) {
+            try {
+                const response = await fetch(`/api/lyrics?v=${version}`, {
+                    cache: "no-store"
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                if (
+                    requestToken !== lyricsRequestToken
+                    || Number(data.version) !== Number(version)
+                ) {
+                    return;
+                }
+
+                renderLyrics(data);
+            } catch (error) {
+                if (requestToken !== lyricsRequestToken) {
+                    return;
+                }
+
+                setLyricsStatus("Lyrics unavailable.");
+                syncedLyricsAvailable = false;
+                setActiveView("now-playing");
+                console.error("Lyrics update failed:", error);
+            }
+        }
+
+        function updateLyricsVersion(version) {
+            if (version === lastLyricsVersion) {
+                return;
+            }
+
+            lastLyricsVersion = version;
+            const requestToken = ++lyricsRequestToken;
+            setLyricsStatus("Looking up lyrics…");
+            lyricListTargets.forEach(target => target.element.replaceChildren());
+            lyricEntries = [];
+            lyricNodes = lyricListTargets.map(() => []);
+            lyricsAreSynced = false;
+            syncedLyricsAvailable = false;
+            activeLyricIndex = -1;
+            refreshLyrics(version, requestToken);
+        }
+
+        artworkLayers.forEach(layer => {
+            layer.addEventListener("error", () => {
+                if (
+                    layer === activeArtwork
+                    && !elements.animatedArtwork.classList.contains("is-visible")
+                ) {
+                    staticArtworkFailed = true;
+                    clearArtworkBackground();
+                    layer.classList.remove("is-visible");
+                    if (!artworkLayers.some(item => item.classList.contains("is-visible"))) {
+                        elements.placeholder.style.display = "flex";
+                    }
+                }
+                console.error("Static artwork failed to load.");
+            });
+        });
+
+        elements.lyricsArtwork.addEventListener("load", () => {
+            if (lyricsArtworkAvailable) {
+                elements.lyricsArtwork.hidden = false;
+                elements.lyricsArtworkPlaceholder.style.display = "none";
+            }
+        });
+
+        elements.lyricsArtwork.addEventListener("error", () => {
+            if (lyricsArtworkAvailable) {
+                elements.lyricsArtwork.hidden = true;
+                elements.lyricsArtworkPlaceholder.style.display = "flex";
+                console.error("Lyrics artwork failed to load.");
+            }
+        });
+
+        elements.animatedArtwork.addEventListener("loadeddata", () => {
+            if (
+                !animatedArtworkAvailable
+                || elements.animatedArtwork.dataset.artworkVersion
+                    !== String(lastAnimatedArtworkVersion)
+            ) {
+                return;
+            }
+
+            elements.animatedArtwork.classList.add("is-visible");
+            artworkLayers.forEach(layer => {
+                layer.classList.remove("is-visible");
+            });
+            elements.placeholder.style.display = "none";
+
+            const playback = elements.animatedArtwork.play();
+            if (playback) {
+                const version = lastAnimatedArtworkVersion;
+                playback.catch(error => {
+                    if (version === lastAnimatedArtworkVersion) {
+                        console.error("Animated artwork playback failed:", error);
+                        showArtworkFallback();
+                    }
+                });
+            }
+        });
+
+        elements.animatedArtwork.addEventListener("error", () => {
+            if (!elements.animatedArtwork.getAttribute("src")) {
+                return;
+            }
+
+            const error = elements.animatedArtwork.error;
+            console.error(
+                "Animated artwork failed to load:",
+                error ? error.message : "unknown media error"
+            );
+            showArtworkFallback();
+        });
+
+        function updateDashboard(data) {
+            const trackKey = [
+                data.title || "",
+                data.artist || "",
+                data.album || ""
+            ].join("\u0000");
+            if (trackKey !== currentTrackKey) {
+                currentTrackKey = trackKey;
+                currentTrackStartedAt = Date.now();
+                syncedLyricsAvailable = false;
+                clearLyricsSwitchTimer();
+                setActiveView("now-playing");
+            }
+
+            elements.title.textContent = data.title || "Nothing Playing";
+            elements.artist.textContent = data.artist || "";
+            elements.album.textContent = data.album || "";
+            elements.lyricsTitle.textContent = data.title || "";
+            elements.lyricsArtist.textContent = data.artist || "";
+            elements.lyricsAlbum.textContent = data.album || "";
+            const trackMetadata = [];
+            if (data.genre) {
+                trackMetadata.push(`Genre: ${data.genre}`);
+            }
+            if (data.release_year) {
+                trackMetadata.push(`Album year: ${data.release_year}`);
+            }
+            elements.trackMetadata.textContent = trackMetadata.join(" · ");
+            elements.trackMetadata.hidden = trackMetadata.length === 0;
+            elements.lyricsTrackMetadata.textContent = trackMetadata.join(" · ");
+            elements.lyricsTrackMetadata.hidden = trackMetadata.length === 0;
+
+            const playing = Boolean(data.playing);
+            dashboardIsPlaying = playing;
+            if (playing) {
+                scheduleLyricsView();
+            } else {
+                clearLyricsSwitchTimer();
+                setActiveView("now-playing");
+            }
+            const sourceFormat = String(data.source_format || "");
+            const formatParts = sourceFormat.split("/");
+            const codec = formatParts[0] || "";
+            const normalizedCodec = codec.toUpperCase();
+            const sampleRate = Number(formatParts[1]);
+            const sampleFormat = formatParts[2] || "";
+            const rateLabel = Number.isFinite(sampleRate) && sampleRate > 0
+                ? `${audioSampleRateFormatter.format(sampleRate / 1000)} kHz`
+                : "";
+            const bitDepth = sampleFormat.match(/(?:S|F)(\d+)/i)?.[1];
+            const audioDetails = [codec, rateLabel];
+            if (bitDepth) {
+                audioDetails.push(`${bitDepth}-bit`);
+            }
+            const audioFormatKnown = playing
+                && dashboardSettings?.show_airplay_badge !== false
+                && ["ALAC", "AAC"].includes(normalizedCodec);
+            const audioFormatText = audioFormatKnown
+                ? `AirPlay · ${audioDetails.filter(Boolean).join(" · ")}`
+                : "";
+            [elements.audioQuality, elements.lyricsAudioQuality].forEach(element => {
+                element.textContent = audioFormatText;
+                element.hidden = !audioFormatKnown;
+                element.title =
+                    "AirPlay input format; the original track's source quality is not reported.";
+                element.setAttribute("aria-label", audioFormatText);
+            });
+
+            elements.status.classList.toggle("playing", playing);
+            elements.statusText.textContent = playing ? "Now Playing" : "Paused";
+
+            const duration = Number(data.duration) || 0;
+            const position = Number(data.position) || 0;
+
+            const percentage = duration > 0
+                ? Math.min(100, (position / duration) * 100)
+                : 0;
+
+            [
+                {
+                    progress: elements.progress,
+                    elapsed: elements.elapsed,
+                    duration: elements.duration
+                },
+                {
+                    progress: elements.lyricsProgress,
+                    elapsed: elements.lyricsElapsed,
+                    duration: elements.lyricsDuration
+                }
+            ].forEach(display => {
+                display.progress.style.width = `${percentage}%`;
+                display.elapsed.textContent = formatTime(position);
+                display.duration.textContent = duration > 0
+                    ? `-${formatTime(Math.max(0, duration - position))}`
+                    : "0:00";
+            });
+            currentPlaybackPosition = position;
+
+            updateArtwork(Boolean(data.artwork), data.artwork_version);
+            updateAnimatedArtwork(
+                Boolean(data.animated_artwork),
+                data.animated_artwork_version
+            );
+            updateLyricsVersion(data.lyrics_version);
+            updateLyricsPosition(position);
+            scheduleLyricsView();
+        }
+
+        async function refreshDashboard() {
+            try {
+                const response = await fetch("/api/state", {
+                    cache: "no-store"
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                updateDashboard(data);
+
+            } catch (error) {
+                elements.status.classList.remove("playing");
+                elements.statusText.textContent = "Connection Lost";
+                console.error("Dashboard update failed:", error);
+            }
+        }
+
+        async function refreshDashboardSettings() {
+            try {
+                const response = await fetch("/api/settings", {
+                    cache: "no-store"
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                applyDashboardSettings(await response.json());
+                dashboardSettingsLoadFailed = false;
+            } catch (error) {
+                if (!dashboardSettingsLoadFailed) {
+                    console.error("Dashboard settings update failed:", error);
+                }
+                dashboardSettingsLoadFailed = true;
+            }
+        }
+
+        updateClock();
+        setInterval(updateClock, 15_000);
+        refreshDashboardSettings();
+        setInterval(refreshDashboardSettings, 10_000);
+        refreshDashboard();
+        setInterval(refreshDashboard, 1000);
+    </script>
+</body>
+</html>

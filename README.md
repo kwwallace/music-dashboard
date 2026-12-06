@@ -24,6 +24,16 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 
 Open `http://localhost:8000/` for the dashboard and `http://localhost:8000/config` for settings. Run the service as the same user that owns the Shairport metadata reader and FIFO access.
 
+### Ubuntu desktop shortcut
+
+After setting up the project and its Python environment above, install a shortcut from the project directory:
+
+```sh
+./deploy/linux/install-desktop-shortcut.sh
+```
+
+This adds **Music Dashboard** to the Applications menu and the Desktop. Selecting it starts the dashboard as a user service and opens it in your browser. The service listens on port 8000 on all network interfaces; use it only on a trusted LAN. To stop it, run `systemctl --user stop music-dashboard.service`.
+
 The files in `deploy/systemd/` provide the optional port-80 socket proxy. Review and adjust the service user and paths for the target computer before installing them. The dashboard itself listens on port 8000.
 
 ## Settings and generated data

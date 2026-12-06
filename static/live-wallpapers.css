@@ -1,5 +1,4 @@
-.live-aurora::before,
-.live-dots::before {
+.live-wallpaper::before {
     background-color: var(--wallpaper-base);
     background-repeat: no-repeat;
     filter: none;
@@ -35,7 +34,81 @@
     to { background-position: 97px -113px, -151px -137px; }
 }
 
+.live-waves::before {
+    background-image:
+        repeating-radial-gradient(ellipse at 50% 100%, transparent 0 22px, var(--wallpaper-primary-glow) 23px 25px, transparent 26px 42px),
+        repeating-radial-gradient(ellipse at 50% 100%, transparent 0 30px, var(--wallpaper-secondary-glow) 31px 33px, transparent 34px 52px);
+    background-size: 480px 280px, 620px 340px;
+    background-repeat: repeat;
+    animation: waves-flow 18s linear infinite;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes waves-flow {
+    from { background-position: 0 0, 0 0; }
+    to { background-position: 480px 0, -620px 0; }
+}
+
+.live-starfield::before {
+    background-image:
+        radial-gradient(circle, var(--wallpaper-primary-glow) 1px, transparent 2px),
+        radial-gradient(circle, var(--wallpaper-secondary-glow) 1.5px, transparent 2.5px),
+        radial-gradient(circle, var(--wallpaper-primary-glow) 0.5px, transparent 1.5px);
+    background-size: 137px 109px, 211px 167px, 79px 71px;
+    background-repeat: repeat;
+    animation: stars-drift 24s linear infinite;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes stars-drift {
+    from { background-position: 0 0, 0 0, 0 0; }
+    to { background-position: -137px 109px, -211px 167px, -79px 71px; }
+}
+
+.live-bubbles::before {
+    background-image:
+        radial-gradient(circle, transparent 0 13px, var(--wallpaper-primary-glow) 14px 15px, transparent 17px),
+        radial-gradient(circle, transparent 0 21px, var(--wallpaper-secondary-glow) 22px 23px, transparent 25px);
+    background-size: 125px 155px, 190px 210px;
+    background-repeat: repeat;
+    animation: bubbles-rise 18s linear infinite;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes bubbles-rise {
+    from { background-position: 0 0, 0 0; }
+    to { background-position: 125px -155px, -190px -210px; }
+}
+
+.live-clouds::before {
+    background-image:
+        radial-gradient(ellipse at 30% 45%, var(--wallpaper-primary-glow), transparent 55%),
+        radial-gradient(ellipse at 65% 55%, var(--wallpaper-secondary-glow), transparent 55%);
+    background-size: 140% 100%, 150% 100%;
+    animation: clouds-drift 18s ease-in-out infinite alternate;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes clouds-drift {
+    from { background-position: -80% 0, 140% 0; }
+    to { background-position: 110% 0, -70% 0; }
+}
+
+.live-geometric::before {
+    background-image:
+        linear-gradient(45deg, transparent 48%, var(--wallpaper-primary-glow) 49% 51%, transparent 52%),
+        linear-gradient(-45deg, transparent 48%, var(--wallpaper-secondary-glow) 49% 51%, transparent 52%);
+    background-size: 130px 130px, 180px 180px;
+    background-repeat: repeat;
+    animation: geometry-drift 20s linear infinite;
+    animation-play-state: var(--wallpaper-play-state, running);
+}
+
+@keyframes geometry-drift {
+    from { background-position: 0 0, 0 0; }
+    to { background-position: 130px 130px, -180px 180px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .live-aurora::before,
-    .live-dots::before { animation: none; }
+    .live-wallpaper::before { animation: none; }
 }

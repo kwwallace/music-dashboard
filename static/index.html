@@ -654,6 +654,7 @@
         }
     </style>
     <link rel="stylesheet" href="/static/live-wallpapers.css">
+    <script src="/static/live-wallpapers.js"></script>
 </head>
 
 <body>
@@ -1057,6 +1058,11 @@
                 }
                 case "aurora":
                 case "floating_dots":
+                case "flowing_waves":
+                case "starfield":
+                case "floating_bubbles":
+                case "clouds":
+                case "geometric":
                     break;
                 case "custom_video": {
                     const selectedVideo = settings.custom_backgrounds?.find(
@@ -1075,8 +1081,7 @@
 
             elements.body.style.setProperty("--dashboard-background-image", image);
             elements.body.style.setProperty("--dashboard-background-filter", filter);
-            elements.body.classList.toggle("live-aurora", settings.background_style === "aurora");
-            elements.body.classList.toggle("live-dots", settings.background_style === "floating_dots");
+            applyLiveWallpaperStyle(elements.body, settings.background_style);
             const primary = settings.wallpaper_use_theme_colors
                 ? theme.colors.accent : settings.wallpaper_primary_color;
             const secondary = settings.wallpaper_use_theme_colors

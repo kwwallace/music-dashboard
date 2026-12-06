@@ -63,6 +63,11 @@ BACKGROUND_STYLES = {
     "custom_image",
     "aurora",
     "floating_dots",
+    "flowing_waves",
+    "starfield",
+    "floating_bubbles",
+    "clouds",
+    "geometric",
     "custom_video",
 }
 

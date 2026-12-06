@@ -189,8 +189,7 @@
             z-index: -1;
         }
 
-        .preview.live-aurora::before,
-        .preview.live-dots::before {
+        .preview.live-wallpaper::before {
             content: "";
             position: absolute;
             inset: 0;
@@ -275,6 +274,7 @@
         }
     </style>
     <link rel="stylesheet" href="/static/live-wallpapers.css">
+    <script src="/static/live-wallpapers.js"></script>
 </head>
 <body>
     <main class="shell">
@@ -348,6 +348,11 @@
                         <option value="custom_image">Custom image</option>
                         <option value="aurora">Live aurora</option>
                         <option value="floating_dots">Floating dots</option>
+                        <option value="flowing_waves">Flowing waves</option>
+                        <option value="starfield">Starfield</option>
+                        <option value="floating_bubbles">Floating bubbles</option>
+                        <option value="clouds">Slow-moving clouds</option>
+                        <option value="geometric">Geometric patterns</option>
                         <option value="custom_video">Live video</option>
                     </select>
                 </div>
@@ -389,14 +394,14 @@
                     <input id="wallpaper-use-album-colors" type="checkbox">
                     <label for="wallpaper-use-album-colors">
                         Use album artwork colors for live wallpapers
-                        <p>Aurora and floating dots follow the current album. The colors below are used when artwork is unavailable.</p>
+                        <p>Built-in animated wallpapers follow the current album. The colors below are used when artwork is unavailable.</p>
                     </label>
                 </div>
                 <div class="check-row">
                     <input id="wallpaper-use-theme-colors" type="checkbox">
                     <label for="wallpaper-use-theme-colors">
                         Use theme colors for live wallpapers
-                        <p>Uncheck to choose colors for aurora and floating dots.</p>
+                        <p>Uncheck to choose colors for built-in animated wallpapers.</p>
                     </label>
                 </div>
                 <div class="color-grid">
@@ -611,11 +616,9 @@
             elements.preview.style.setProperty("--wallpaper-base", colors.background);
             elements.preview.style.setProperty("--wallpaper-primary-glow", `${primary}88`);
             elements.preview.style.setProperty("--wallpaper-secondary-glow", `${secondary}88`);
-            elements.preview.classList.toggle("live-aurora", elements.backgroundStyle.value === "aurora");
-            elements.preview.classList.toggle("live-dots", elements.backgroundStyle.value === "floating_dots");
+            const isLive = applyLiveWallpaperStyle(elements.preview, elements.backgroundStyle.value);
             elements.albumColorPreviewNote.hidden =
-                !elements.wallpaperUseAlbumColors.checked
-                || !["aurora", "floating_dots"].includes(elements.backgroundStyle.value);
+                !elements.wallpaperUseAlbumColors.checked || !isLive;
             const selectedImage = settingsData?.custom_backgrounds.find(
                 image => image.id === elements.backgroundImage.value
             );

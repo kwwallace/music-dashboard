@@ -164,6 +164,28 @@ class DashboardSettingsTests(unittest.TestCase):
                 app.save_dashboard_settings(settings)
                 self.assertEqual(app.load_dashboard_settings(), settings)
 
+    def test_new_animated_wallpaper_styles_persist(self):
+        styles = (
+            "flowing_waves",
+            "starfield",
+            "floating_bubbles",
+            "clouds",
+            "geometric",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(app, "SETTINGS_FILE", Path(directory) / "settings.json"):
+                for style in styles:
+                    with self.subTest(style=style):
+                        settings = {
+                            **app.validate_settings_preferences(
+                                {**self.preferences, "background_style": style}, []
+                            ),
+                            "custom_themes": [],
+                            "custom_backgrounds": [],
+                        }
+                        app.save_dashboard_settings(settings)
+                        self.assertEqual(app.load_dashboard_settings(), settings)
+
     def test_video_formats_and_image_size_limit(self):
         self.assertEqual(
             app.inspect_background_media(b"\x00\x00\x00\x18ftypisom"),

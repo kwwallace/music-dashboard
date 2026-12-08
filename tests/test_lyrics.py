@@ -226,14 +226,14 @@ general =
 
             self.assertAlmostEqual(app.state["position"], 2.0)
 
-            with patch.object(app.time, "monotonic", return_value=103.9):
+            with patch.object(app.time, "monotonic", return_value=102.9):
                 self.assertFalse(
-                    app.check_stale_playback_progress(now=103.9)
+                    app.check_stale_playback_progress(now=102.9)
                 )
 
-            with patch.object(app.time, "monotonic", return_value=104.1):
+            with patch.object(app.time, "monotonic", return_value=103.1):
                 self.assertTrue(
-                    app.check_stale_playback_progress(now=104.1)
+                    app.check_stale_playback_progress(now=103.1)
                 )
             self.assertFalse(app.state["playing"])
             self.assertAlmostEqual(app.state["position"], 2.0)

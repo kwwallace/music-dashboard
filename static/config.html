@@ -148,6 +148,11 @@
             cursor: pointer;
         }
 
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent);
+        }
+
         .check-row {
             display: flex;
             align-items: flex-start;
@@ -475,12 +480,14 @@
                      aria-labelledby="lyrics-tab" tabindex="0" hidden>
                 <h2>Lyrics</h2>
                 <div class="field">
-                    <label for="lyric-delay">Highlight delay (seconds)</label>
+                    <label for="lyric-delay">Highlight timing (seconds)</label>
                     <input id="lyric-delay" name="lyric_delay_seconds"
-                           type="number" min="0" max="5" step="0.01" required>
-                    <p class="help">
-                        Delays the highlighted line relative to the reported
-                        playback position.
+                           type="range" min="-5" max="5" step="0.01"
+                           aria-describedby="lyric-delay-help">
+                    <output id="lyric-delay-value" for="lyric-delay"></output>
+                    <p id="lyric-delay-help" class="help">
+                        Negative values highlight lyrics earlier; positive values
+                        highlight them later. Zero uses the reported playback position.
                     </p>
                 </div>
                 <div class="field">
@@ -568,6 +575,7 @@
             showAirplayBadge: document.getElementById("show-airplay-badge"),
             disableAnimatedArtwork: document.getElementById("disable-animated-artwork"),
             lyricDelay: document.getElementById("lyric-delay"),
+            lyricDelayValue: document.getElementById("lyric-delay-value"),
             lyricsSwitchDelay: document.getElementById("lyrics-switch-delay"),
             saveSettingsButton: document.getElementById("save-settings"),
             themeName: document.getElementById("custom-theme-name"),
@@ -924,6 +932,13 @@
             };
         }
 
+        function updateLyricDelayValue() {
+            const value = Number(elements.lyricDelay.value);
+            const formatted = `${value > 0 ? "+" : ""}${value.toFixed(2)} s`;
+            elements.lyricDelayValue.textContent = formatted;
+            elements.lyricDelay.setAttribute("aria-valuetext", formatted);
+        }
+
         function renderSettings(pending = {}) {
             const values = { ...settingsData, ...pending };
             renderThemeOptions(values.theme_id);
@@ -940,6 +955,7 @@
             elements.wallpaperPrimaryColor.value = values.wallpaper_primary_color;
             elements.wallpaperSecondaryColor.value = values.wallpaper_secondary_color;
             elements.lyricDelay.value = values.lyric_delay_seconds;
+            updateLyricDelayValue();
             elements.lyricsSwitchDelay.value =
                 values.lyrics_auto_switch_seconds;
             const selectedTheme = getTheme(elements.themeSelect.value);
@@ -999,6 +1015,8 @@
         elements.colorFields.addEventListener("input", () => {
             updatePreview(getColorInputs());
         });
+
+        elements.lyricDelay.addEventListener("input", updateLyricDelayValue);
 
         [
             elements.wallpaperUseAlbumColors,

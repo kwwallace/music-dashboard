@@ -145,7 +145,7 @@ READER = (
 FIFO = "/tmp/shairport-sync-metadata"
 RTP_TIMESTAMP_MODULUS = 1 << 32
 RTP_CLOCK_RATE = 44_100
-FRAME_HEARTBEAT_TIMEOUT = 3.0
+FRAME_HEARTBEAT_TIMEOUT = 2.0
 SHAIRPORT_CONFIG_PATH = Path("/etc/shairport-sync.conf")
 
 
@@ -540,9 +540,9 @@ def validate_settings_preferences(
         isinstance(lyric_delay_seconds, bool)
         or not isinstance(lyric_delay_seconds, (int, float))
         or not math.isfinite(lyric_delay_seconds)
-        or not 0 <= lyric_delay_seconds <= 5
+        or not -5 <= lyric_delay_seconds <= 5
     ):
-        raise ValueError("Lyric delay must be between 0 and 5 seconds")
+        raise ValueError("Lyric delay must be between -5 and 5 seconds")
 
     lyrics_auto_switch_seconds = payload["lyrics_auto_switch_seconds"]
     if (

@@ -77,6 +77,7 @@ class DashboardSettingsTests(unittest.TestCase):
             {**self.preferences, "wallpaper_use_theme_colors": "yes"},
             {**self.preferences, "wallpaper_primary_color": "red"},
             {**self.preferences, "wallpaper_secondary_color": "#123456;"},
+            {**self.preferences, "lyric_delay_seconds": -5.01},
             {**self.preferences, "lyric_delay_seconds": 5.01},
             {**self.preferences, "lyrics_auto_switch_seconds": float("nan")},
         ]
@@ -85,6 +86,24 @@ class DashboardSettingsTests(unittest.TestCase):
             with self.subTest(preferences=preferences):
                 with self.assertRaises(ValueError):
                     app.validate_settings_preferences(preferences, [])
+
+    def test_lyric_timing_accepts_and_persists_signed_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(app, "SETTINGS_FILE", Path(directory) / "settings.json"):
+                for delay in (-5, -1.32, 0, 5):
+                    with self.subTest(delay=delay):
+                        preferences = app.validate_settings_preferences(
+                            {**self.preferences, "lyric_delay_seconds": delay}, []
+                        )
+                        settings = {
+                            **preferences,
+                            "custom_themes": [],
+                            "custom_backgrounds": [],
+                        }
+                        app.save_dashboard_settings(settings)
+                        self.assertEqual(
+                            app.load_dashboard_settings()["lyric_delay_seconds"], delay
+                        )
 
     def test_badge_visibility_can_be_disabled(self):
         preferences = {

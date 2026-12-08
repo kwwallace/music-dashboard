@@ -44,6 +44,10 @@ User settings and uploaded backgrounds are stored outside the repository in `~/m
 
 The `/config` page groups settings into Appearance, Wallpapers, Lyrics, and Custom themes tabs. **Save changes** saves preferences across all tabs; uploads and custom-theme actions take effect immediately.
 
+On the Lyrics tab, adjust highlight timing from -5 to +5 seconds. Negative values highlight lines earlier; positive values delay them.
+
+When explicit pause events are unavailable, playback is marked paused after two seconds without a receiver heartbeat. Late heartbeats can briefly make playback appear paused until they resume.
+
 On the Wallpapers tab, filter the gallery by static, animated, or uploaded wallpapers. Hover or focus an animated tile to preview its motion. Choose a built-in animation (aurora, dots, waves, starfield, bubbles, clouds, or geometric patterns), or upload an MP4 or WebM video to use as a looping, muted wallpaper (up to 50 MB). Selections are drafts until **Save changes**; uploads are stored immediately but do not change the dashboard until saved. Deleting the active upload immediately switches the dashboard to album-art glow after confirmation. Built-in animations can follow the current album's artwork colors. Otherwise, they use theme colors by default; uncheck **Use theme colors for live wallpapers** to choose two shared colors. These theme or custom colors are also the fallback when album artwork is unavailable. The settings preview shows the fallback colors. Video playback depends on the browser's supported codecs. Live wallpapers can animate continuously or only while music is playing; the browser's reduced-motion preference pauses them and gallery previews. Image uploads remain limited to 8 MB and 16 megapixels, and the combined limit is 20 backgrounds. Copy the `backgrounds/` directory as well as `settings.json` when migrating uploaded wallpapers.
 
 ## Network access
